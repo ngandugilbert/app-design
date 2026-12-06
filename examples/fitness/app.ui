@@ -1,0 +1,18 @@
+app "Pulse" device=ios
+theme
+  primary #5B5BF0
+  accent #FF7A59
+  font Inter
+  radius 16
+
+def Stat label value icon tint
+  card f g6
+    row jb
+      cap : $label
+      icon $icon size=18 c=$tint
+    h2 : $value
+
+def Section title
+  col g10
+    h3 : $title
+    slot

@@ -1,0 +1,17 @@
+screen Workout bg=bg
+  bar "Morning run" back
+  col p16 g16
+    map h220
+    grid cols=3 g10
+      each "Distance|5.2 km" "Pace|5'58\"" "Time|31:04"
+        card g2 p12 ac
+          cap : $1
+          h3 : $2
+    chart line=3,5,4,7,6,8,7,9 h120
+    row g12
+      btn "Pause" tonal f icon=pause
+      btn "Finish" f icon=flag
+  sheet "Great job!"
+    text c=muted : You beat your weekly average by 12%.
+    rating v=4
+    btn "Share" full icon=share

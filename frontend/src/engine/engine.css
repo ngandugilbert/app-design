@@ -1,0 +1,8 @@
+.uil-screen, .uil-screen * { box-sizing: border-box; }
+.uil-screen { user-select: none; text-align: left; line-height: 1.4; }
+.uil-screen ::-webkit-scrollbar { display: none; }
+.uil-flash { animation: uil-flash 1.3s ease-out; }
+@keyframes uil-flash {
+  0% { box-shadow: 0 0 0 2px #7b7bff, 0 0 18px #7b7bff88; }
+  100% { box-shadow: 0 0 0 2px #7b7bff00, 0 0 18px #7b7bff00; }
+}

@@ -1,0 +1,26 @@
+screen Home
+  bar "Good morning, Alex" large act=bell,search
+  col p16 g16
+    card grad=primary,accent g12 c=white
+      row jb
+        col g2
+          cap c=white/80 : Today's goal
+          h1 c=white : 8,432 steps
+        avatar "Alex Moreno" size=48
+      progress v=72 c=white
+      cap c=white/80 : 72% of 12,000 · keep going!
+    row g12
+      Stat "Calories" "512" icon=flame tint=accent
+      Stat "Heart" "72 bpm" icon=heart tint=danger
+    section "Workouts" "See all"
+      list
+        each "Morning run|5.2 km · 31 min|footprints" "Yoga flow|20 min|flower" "Strength|45 min|dumbbell"
+          item "$1" "$2" icon=$3 trail=chevron
+    seg "Day" "Week" "Month" sel=1
+    chart bars=4,7,5,9,6,8,10 labels=M,T,W,T,F,S,S sel=6
+  fab icon=plus
+  tabs sel=0
+    tab "Home" icon=home
+    tab "Stats" icon=chart-bar
+    tab "Coach" icon=sparkles badge=2
+    tab "Me" icon=user

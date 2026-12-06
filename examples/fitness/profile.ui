@@ -1,0 +1,21 @@
+screen Profile
+  bar "Profile" back act=settings
+  col p16 g20
+    col ac g8
+      avatar src=face:12 size=88
+      h2 : Alex Moreno
+      cap : Member since 2024
+      row g8
+        chip "Runner" on icon=footprints
+        chip "Yogi"
+        chip "Early bird"
+    Section "Preferences"
+      list
+        item "Notifications" icon=bell trail=toggle:on
+        item "Units" "Metric" icon=ruler trail=chevron
+        item "Connected apps" icon=link trail="3"
+    Section "Account"
+      input "Email" icon=mail v=alex@pulse.app label="Email"
+      check "Share activity with friends" on
+      btn "Sign out" outline full danger
+  toast "Profile updated" icon=check
