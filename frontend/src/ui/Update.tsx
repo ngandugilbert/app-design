@@ -1,5 +1,5 @@
 import { ArrowDownToLine, ExternalLink, RotateCw } from 'lucide-react'
-import { BrowserOpenURL } from '../../wailsjs/runtime/runtime'
+import { BrowserOpenURL } from '../wails'
 import { cancelUpdateDownload, checkForUpdates, downloadUpdate, installUpdate, setUpdateCheck, skipUpdate } from '../state/actions'
 import { store, updateWaiting, UpdateStatus, useStore } from '../state/store'
 import { SelectionLoader } from './Loaders'

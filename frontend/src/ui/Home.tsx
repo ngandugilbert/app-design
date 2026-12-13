@@ -1,6 +1,7 @@
 import { AppWindow, ArrowRight, ArrowUp, Bot, Globe, Smartphone, Sparkles, Cloud, CloudDownload, CloudOff, CloudUpload, Trash2, UserRound, Eye, FolderOpen, MessageSquarePlus, Palette, Paperclip, Plus, Wand2, BookMarked, Folder, X } from 'lucide-react'
+import { errText } from '../wails'
 import { memo, ReactNode, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import * as Go from '../../wailsjs/go/main/App'
+import * as Go from '../../bindings/app-design/app'
 import { UpdateButton } from './Update'
 import { defaultSize, Device, DEVICE_NAMES, guessDevice, isPhone } from '../engine/device'
 import { buildDoc } from '../engine/doc'
@@ -129,7 +130,7 @@ function CloudCard({ p, onDeleted, onError }: { p: Remote; onDeleted: () => void
     try {
       await openProject(p.dir || (await Go.DownloadProject(p.id)))
     } catch (e) {
-      onError(String(e))
+      onError(errText(e))
     }
     setBusy(false)
   }
@@ -139,7 +140,7 @@ function CloudCard({ p, onDeleted, onError }: { p: Remote; onDeleted: () => void
       await Go.DeleteCloudProject(p.id)
       onDeleted()
     } catch (e) {
-      onError(String(e))
+      onError(errText(e))
     }
   }
   return (
@@ -301,7 +302,7 @@ function IdeaComposer({ onBlank }: { onBlank: () => void }) {
         setBusy(false)
       } else await startFromIdea(text.trim(), agent, pickStyle, atts, platform || undefined)
     } catch (e) {
-      setErr(String(e))
+      setErr(errText(e))
       setBusy(false)
     }
   }
@@ -484,7 +485,7 @@ export function Home() {
       setRemote(((await Go.CloudProjects()) ?? []) as Remote[])
       setCloudErr('')
     } catch (e) {
-      setCloudErr(String(e))
+      setCloudErr(errText(e))
     }
   }
   // Refetch the account's list when projects finish syncing. Right after
@@ -517,7 +518,7 @@ export function Home() {
       const dir = await Go.CreateProject(name)
       await openProject(dir)
     } catch (e) {
-      setErr(String(e))
+      setErr(errText(e))
     }
   }
 

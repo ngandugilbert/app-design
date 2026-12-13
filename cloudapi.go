@@ -13,7 +13,6 @@ import (
 
 	"app-design/internal/cloud"
 
-	"github.com/wailsapp/wails/v2/pkg/runtime"
 )
 
 // The Supabase project that holds accounts and cloud copies. The publishable
@@ -170,7 +169,7 @@ func (a *App) statusOf(dir string) CloudStatus {
 // CloudStatus reports where a project stands without touching the network.
 func (a *App) CloudStatus(dir string) CloudStatus { return a.statusOf(dir) }
 
-func (a *App) emitStatus(st CloudStatus) { runtime.EventsEmit(a.ctx, "cloud:status", st) }
+func (a *App) emitStatus(st CloudStatus) { a.emit("cloud:status", st) }
 
 // emitChanged emits a status only when it differs from the last one sent for
 // that folder, so routine syncs don't make the interface redraw.
@@ -216,7 +215,7 @@ func (a *App) syncDir(dir string) {
 	defer cancel()
 	res, err := a.cloud.client.Sync(ctx, dir)
 	if len(res.Pulled) > 0 {
-		runtime.EventsEmit(a.ctx, "cloud:pulled", CloudPulled{Dir: dir, Files: res.Pulled})
+		a.emit("cloud:pulled", CloudPulled{Dir: dir, Files: res.Pulled})
 	}
 	st := a.statusOf(dir)
 	st.Conflicts, st.Skipped = res.Conflicts, res.Skipped
@@ -233,7 +232,7 @@ func (a *App) syncDir(dir string) {
 	a.cloud.smu.Unlock()
 	switch {
 	case errors.Is(err, cloud.ErrSignedOut):
-		runtime.EventsEmit(a.ctx, "cloud:account", a.Account())
+		a.emit("cloud:account", a.Account())
 		return
 	case cloud.IsOffline(err):
 		st.State, st.Message = "offline", "Changes are saved here and will upload when you're back online"

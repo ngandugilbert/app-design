@@ -17,7 +17,6 @@ import (
 	"app-design/internal/acp"
 	"app-design/internal/mcpview"
 
-	"github.com/wailsapp/wails/v2/pkg/runtime"
 )
 
 // viewer exposes the canvas to agents as an MCP server so they can *see*
@@ -78,7 +77,7 @@ func (a *App) askUI(ctx context.Context, kind, arg string) (json.RawMessage, err
 		delete(v.wait, id)
 		v.mu.Unlock()
 	}()
-	runtime.EventsEmit(a.ctx, "view:request", ViewRequest{ID: id, Kind: kind, Arg: arg})
+	a.emit("view:request", ViewRequest{ID: id, Kind: kind, Arg: arg})
 	select {
 	case r := <-ch:
 		if r.err != "" {

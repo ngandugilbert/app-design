@@ -5,11 +5,15 @@ import (
 	"sync"
 
 	"app-design/internal/lang"
+
+	"github.com/wailsapp/wails/v3/pkg/application"
 )
 
-// App is the Wails-bound backend.
+// App is the backend service the frontend calls.
 type App struct {
-	ctx      context.Context
+	ctx      context.Context // valid while the app runs; cancelled at shutdown
+	app      *application.App
+	win      *application.WebviewWindow
 	settings *settingsStore
 	pmu      sync.Mutex
 	proj     *project
@@ -25,6 +29,32 @@ func NewApp() *App {
 	return &App{settings: newSettingsStore(), agents: agentHost{perms: map[string]chan string{}, status: AgentStatus{State: "idle"}}}
 }
 
+// ServiceStartup runs once the application starts (Wails service lifecycle).
+func (a *App) ServiceStartup(ctx context.Context, _ application.ServiceOptions) error {
+	a.startup(ctx)
+	return nil
+}
+
+// ServiceShutdown runs as the application quits.
+func (a *App) ServiceShutdown() error {
+	a.shutdown()
+	return nil
+}
+
+// emit sends an event to the frontend; its listeners receive data.
+func (a *App) emit(name string, data any) {
+	if a.app != nil {
+		a.app.Event.Emit(name, data)
+	}
+}
+
+// setTitle sets the window title.
+func (a *App) setTitle(title string) {
+	if a.win != nil {
+		a.win.SetTitle(title)
+	}
+}
+
 func (a *App) startup(ctx context.Context) {
 	a.ctx = ctx
 	a.startViewer()
@@ -35,7 +65,7 @@ func (a *App) startup(ctx context.Context) {
 	a.startUpdater()
 }
 
-func (a *App) shutdown(ctx context.Context) {
+func (a *App) shutdown() {
 	a.stopExternal()
 	a.DisconnectAgent()
 	a.closeProject()

@@ -2,14 +2,13 @@ package main
 
 import (
 	"embed"
+	"log"
 	"os"
 
 	"app-design/internal/mcpview"
 	"app-design/internal/update"
 
-	"github.com/wailsapp/wails/v2"
-	"github.com/wailsapp/wails/v2/pkg/options"
-	"github.com/wailsapp/wails/v2/pkg/options/assetserver"
+	"github.com/wailsapp/wails/v3/pkg/application"
 )
 
 //go:embed all:frontend/dist
@@ -28,21 +27,40 @@ func main() {
 		os.Exit(update.RunHelper(os.Args[2]))
 	}
 	app := NewApp()
-	err := wails.Run(&options.App{
-		Title:     "App Design",
-		Width:     1440,
-		Height:    900,
-		MinWidth:  960,
-		MinHeight: 600,
-		AssetServer: &assetserver.Options{
-			Assets: assets,
+	wapp := application.New(application.Options{
+		Name:        "App Design",
+		Description: "Design apps with your coding agent",
+		Services:    []application.Service{application.NewService(app)},
+		Assets: application.AssetOptions{
+			Handler: application.AssetFileServerFS(assets),
 		},
-		BackgroundColour: &options.RGBA{R: 17, G: 18, B: 22, A: 1},
-		OnStartup:        app.startup,
-		OnShutdown:       app.shutdown,
-		Bind:             []interface{}{app},
+		Mac: application.MacOptions{
+			ApplicationShouldTerminateAfterLastWindowClosed: true,
+		},
+		Windows: application.WindowsOptions{
+			AdditionalBrowserArgs: debugArgs(),
+		},
 	})
-	if err != nil {
-		println("Error:", err.Error())
+	app.app = wapp
+	app.win = wapp.Window.NewWithOptions(application.WebviewWindowOptions{
+		Title:            "App Design",
+		Width:            1440,
+		Height:           900,
+		MinWidth:         960,
+		MinHeight:        600,
+		BackgroundColour: application.NewRGB(17, 18, 22),
+		URL:              "/",
+	})
+	if err := wapp.Run(); err != nil {
+		log.Fatal(err)
 	}
+}
+
+// debugArgs opens the WebView2 DevTools protocol on APP_DESIGN_DEBUG_PORT
+// (Windows), for profiling the interface: memory snapshots, performance.
+func debugArgs() []string {
+	if p := os.Getenv("APP_DESIGN_DEBUG_PORT"); p != "" {
+		return []string{"--remote-debugging-port=" + p}
+	}
+	return nil
 }

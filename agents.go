@@ -15,7 +15,6 @@ import (
 
 	"app-design/internal/acp"
 
-	"github.com/wailsapp/wails/v2/pkg/runtime"
 )
 
 // AgentStatus is emitted as "agent:status".
@@ -84,11 +83,11 @@ func (c callbacks) OnUpdate(sessionID string, update json.RawMessage) {
 	if !c.current(sessionID) {
 		return
 	}
-	runtime.EventsEmit(c.a.ctx, "agent:update", update)
+	c.a.emit("agent:update", update)
 }
 
 func (c callbacks) OnLog(line string) {
-	runtime.EventsEmit(c.a.ctx, "agent:log", line)
+	c.a.emit("agent:log", line)
 }
 
 func (c callbacks) OnReadFile(path string) (string, error) {
@@ -138,9 +137,9 @@ func (c callbacks) OnPermission(ctx context.Context, req acp.RequestPermissionRe
 		h.permMu.Lock()
 		delete(h.perms, id)
 		h.permMu.Unlock()
-		runtime.EventsEmit(c.a.ctx, "agent:permission:done", id)
+		c.a.emit("agent:permission:done", id)
 	}()
-	runtime.EventsEmit(c.a.ctx, "agent:permission", PermissionRequest{ID: id, ToolCall: req.ToolCall, Options: req.Options})
+	c.a.emit("agent:permission", PermissionRequest{ID: id, ToolCall: req.ToolCall, Options: req.Options})
 	select {
 	case opt := <-ch:
 		if opt == "" {
@@ -208,7 +207,7 @@ func (a *App) setStatus(st AgentStatus) {
 	a.agents.mu.Lock()
 	a.agents.status = st
 	a.agents.mu.Unlock()
-	runtime.EventsEmit(a.ctx, "agent:status", st)
+	a.emit("agent:status", st)
 }
 
 // ConnectAgent launches the configured agent and opens a session in the project.
@@ -267,7 +266,7 @@ func (a *App) openSession(sess *agentSession) error {
 	defer cancel()
 	err := sess.agent.NewSession(ctx, sess.dir, a.instructions(), a.mcpServersFor(sess.agent))
 	if sess.agent.MCPRejected != nil {
-		runtime.EventsEmit(a.ctx, "agent:log", "agent rejected the app-design MCP server (visual tools unavailable): "+sess.agent.MCPRejected.Error())
+		a.emit("agent:log", "agent rejected the app-design MCP server (visual tools unavailable): "+sess.agent.MCPRejected.Error())
 	}
 	name := sess.cfg.Name
 	if ag := sess.agent.Init.AgentInfo; ag != nil && ag.Title != "" {
@@ -312,7 +311,7 @@ func (a *App) applyModel(sess *agentSession) {
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
 	if err := ag.SetModel(ctx, want); err != nil {
-		runtime.EventsEmit(a.ctx, "agent:log", "could not switch to the preferred model: "+err.Error())
+		a.emit("agent:log", "could not switch to the preferred model: "+err.Error())
 	}
 }
 
@@ -419,7 +418,7 @@ func (a *App) SendPrompt(in PromptInput) error {
 	}
 	ctx, cancel := context.WithCancel(context.Background())
 	sess.cancelFn = cancel
-	runtime.EventsEmit(a.ctx, "agent:turn", TurnEvent{State: "start"})
+	a.emit("agent:turn", TurnEvent{State: "start"})
 	go func() {
 		defer sess.turnMu.Unlock()
 		defer cancel()
@@ -435,7 +434,7 @@ func (a *App) SendPrompt(in PromptInput) error {
 		if p := a.project(); p != nil {
 			a.syncFiles(p, "agent")
 		}
-		runtime.EventsEmit(a.ctx, "agent:turn", ev)
+		a.emit("agent:turn", ev)
 	}()
 	return nil
 }

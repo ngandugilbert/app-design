@@ -15,7 +15,7 @@ permissions:
   contents: write
 
 env:
-  WAILS_VERSION: v2.17.0
+  WAILS_VERSION: v3.1.0
 
 jobs:
   build:
@@ -48,7 +48,8 @@ jobs:
 
       - name: Linux build dependencies
         if: matrix.target == 'linux'
-        run: sudo apt-get update && sudo apt-get install -y libgtk-3-dev libwebkit2gtk-4.1-dev
+        # Wails 3 builds Linux apps on GTK 4 and WebKitGTK 6 by default.
+        run: sudo apt-get update && sudo apt-get install -y build-essential pkg-config libgtk-4-dev libwebkitgtk-6.0-dev
 
       - name: Install NSIS
         if: matrix.target == 'windows'
@@ -56,17 +57,20 @@ jobs:
           if ! command -v makensis >/dev/null; then
             choco install nsis -y --no-progress
           fi
-          # Chocolatey doesn't put NSIS on the PATH; Wails needs makensis there.
+          # Chocolatey doesn't put NSIS on the PATH; the installer task needs makensis there.
           echo "C:\Program Files (x86)\NSIS" >> "$GITHUB_PATH"
 
       - name: Install Wails
-        run: go install github.com/wailsapp/wails/v2/cmd/wails@${WAILS_VERSION}
+        run: go install github.com/wailsapp/wails/v3/cmd/wails3@${WAILS_VERSION}
 
       - name: Set the version from the tag
         run: |
           VERSION="${GITHUB_REF_NAME#v}"
           echo "VERSION=$VERSION" >> "$GITHUB_ENV"
-          node -e "const f='wails.json',j=JSON.parse(require('fs').readFileSync(f));j.info.productVersion=process.argv[1];require('fs').writeFileSync(f,JSON.stringify(j,null,2))" "$VERSION"
+          # build/config.yml feeds the installer, Info.plist and the Windows
+          # version resource; regenerate them for this version.
+          sed -i.bak -E "s/^(  version: )\"[^\"]*\"/\1\"$VERSION\"/" build/config.yml && rm build/config.yml.bak
+          wails3 task common:update:build-assets
 
       - name: Build
         run: |
@@ -74,18 +78,17 @@ jobs:
           mkdir -p dist
           case "${{ matrix.target }}" in
             windows)
-              wails build -clean -platform windows/amd64 -nsis -ldflags "$LDFLAGS"
-              cp build/bin/app-design.exe dist/app-design-windows-amd64.exe
-              cp build/bin/*-installer.exe dist/app-design-windows-amd64-installer.exe
+              wails3 task windows:package ARCH=amd64 EXTRA_LDFLAGS="$LDFLAGS"
+              cp bin/app-design.exe dist/app-design-windows-amd64.exe
+              cp bin/app-design-amd64-installer.exe dist/app-design-windows-amd64-installer.exe
               ;;
             macos)
-              wails build -clean -platform darwin/universal -ldflags "$LDFLAGS"
-              APP="$(ls -d build/bin/*.app | head -n1)"
-              ditto -c -k --keepParent "$APP" dist/app-design-macos-universal.zip
+              wails3 task darwin:package:universal EXTRA_LDFLAGS="$LDFLAGS"
+              ditto -c -k --keepParent bin/app-design.app dist/app-design-macos-universal.zip
               ;;
             linux)
-              wails build -clean -platform linux/amd64 -tags webkit2_41 -ldflags "$LDFLAGS"
-              tar -czf dist/app-design-linux-amd64.tar.gz -C build/bin app-design
+              wails3 task linux:build ARCH=amd64 EXTRA_LDFLAGS="$LDFLAGS"
+              tar -czf dist/app-design-linux-amd64.tar.gz -C bin app-design
               ;;
           esac
           ls -la dist

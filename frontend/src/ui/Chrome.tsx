@@ -1,6 +1,6 @@
 import { ArrowDownToLine, Bot, Copy, Plug, Plus, ScrollText, SlidersHorizontal, Trash2, X } from 'lucide-react'
 import { ReactNode, useEffect, useState } from 'react'
-import * as Go from '../../wailsjs/go/main/App'
+import * as Go from '../../bindings/app-design/app'
 import { connectAgent, disconnectAgent, saveAgents, setAgentModel, setAutoApprove, setAutoFix, setDesignReview } from '../state/actions'
 import { AgentConfig, store, useStore } from '../state/store'
 import { ExternalMCPSettings } from './ExternalMCP'

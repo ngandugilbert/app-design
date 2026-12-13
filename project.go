@@ -12,7 +12,6 @@ import (
 	"app-design/internal/lang"
 	"app-design/internal/skills"
 
-	"github.com/wailsapp/wails/v2/pkg/runtime"
 )
 
 const metaDir = ".appdesign"
@@ -73,7 +72,13 @@ func scanDesignFiles(dir string) map[string]fileStat {
 
 // PickProjectDir shows a folder picker.
 func (a *App) PickProjectDir() (string, error) {
-	return runtime.OpenDirectoryDialog(a.ctx, runtime.OpenDialogOptions{Title: "Open or create a design project folder", CanCreateDirectories: true})
+	return a.app.Dialog.OpenFile().
+		CanChooseDirectories(true).
+		CanChooseFiles(false).
+		CanCreateDirectories(true).
+		SetTitle("Open or create a design project folder").
+		AttachToWindow(a.win).
+		PromptForSingleSelection()
 }
 
 // RecentProjects returns recently opened project dirs that still exist.
@@ -131,7 +136,7 @@ func (a *App) OpenProject(dir string) (*ProjectInfo, error) {
 		}
 		s.Recent = rec
 	})
-	runtime.WindowSetTitle(a.ctx, filepath.Base(dir)+" | App Design")
+	a.setTitle(filepath.Base(dir)+" | App Design")
 	return &ProjectInfo{Dir: dir, Name: filepath.Base(dir), Files: files, Created: created}, nil
 }
 
@@ -139,7 +144,7 @@ func (a *App) OpenProject(dir string) (*ProjectInfo, error) {
 func (a *App) CloseProject() {
 	a.DisconnectAgent()
 	a.closeProject()
-	runtime.WindowSetTitle(a.ctx, "App Design")
+	a.setTitle("App Design")
 }
 
 func (a *App) closeProject() {
@@ -197,7 +202,7 @@ func (a *App) syncFiles(p *project, by string) {
 	p.stats = cur
 	p.mu.Unlock()
 	if len(ev.Changed) > 0 || len(ev.Removed) > 0 {
-		runtime.EventsEmit(a.ctx, "files:changed", ev)
+		a.emit("files:changed", ev)
 	}
 }
 

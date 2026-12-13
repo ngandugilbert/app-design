@@ -1,4 +1,10 @@
 build/bin
+bin
+.task
+.wails
+*.syso
+build/windows/nsis/MicrosoftEdgeWebview2Setup.exe
+.playwright-mcp
 node_modules
 frontend/dist
 

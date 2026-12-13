@@ -1,10 +1,10 @@
-import * as Go from '../../wailsjs/go/main/App'
-import { EventsOff, EventsOn } from '../../wailsjs/runtime/runtime'
+import * as Go from '../../bindings/app-design/app'
+import { EventsOff, EventsOn, errText } from '../wails'
 import { note, reloadPulled } from './actions'
 import { Account, CloudStatus, setStatus, store } from './store'
 
 const setAccount = (account: Account) => store.set(account.signedIn ? { account } : { account, cloud: {} })
-const message = (e: unknown) => String(e).replace(/^Error:\s*/, '')
+const message = (e: unknown) => errText(e)
 
 let booted = false
 export async function bootCloud() {

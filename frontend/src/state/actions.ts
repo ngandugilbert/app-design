@@ -1,5 +1,5 @@
-import * as Go from '../../wailsjs/go/main/App'
-import { EventsOff, EventsOn } from '../../wailsjs/runtime/runtime'
+import * as Go from '../../bindings/app-design/app'
+import { EventsOff, EventsOn, errText } from '../wails'
 import { Device, guessDevice, isDevice, isPhone, Size } from '../engine/device'
 import { buildDoc, collectSigs, describeKey, DS } from '../engine/doc'
 import { applyStyle, StyleChoice, withDevice } from '../ui/styles'
@@ -133,7 +133,7 @@ History.setAdapter({
         if (c !== null) await Go.WriteFile(n, c)
         else await Go.DeleteFile(n).catch(() => {}) // already gone is fine
       } catch (e) {
-        sys(`Could not restore ${n}: ${e}`, 'error')
+        sys(`Could not restore ${n}: ${errText(e)}`, 'error')
       }
     }
   },
@@ -346,6 +346,7 @@ export async function openProject(dir?: string, opts: OpenOptions = {}) {
     if (!target || (!opts.external && !canLeave())) return
     await flushSaves()
     const info = await Go.OpenProject(target)
+    if (!info) return // OpenProject returns an error rather than nothing; this satisfies the types
     resetSession()
     const [comments, chat, positions, sizes] = await Promise.all([loadComments(), loadChat(), loadPositions(), loadSizes()])
     let style: { mode?: string; pending?: boolean } = {}
@@ -358,7 +359,7 @@ export async function openProject(dir?: string, opts: OpenOptions = {}) {
       showStyle: info.created ? 'new' : null,
       stylePending: style.pending ? (style.mode === 'agent' ? 'agent' : 'user') : null,
     })
-    disk = { ...info.files }
+    disk = { ...info.files } as Record<string, string>
     previews.clear()
     if (info.created && opts.device && disk['app.ui'] !== undefined) {
       const appUi = withDevice(disk['app.ui'], opts.device)
@@ -390,7 +391,7 @@ export async function openProject(dir?: string, opts: OpenOptions = {}) {
     if (agentId) connectAgent(agentId)
   } catch (e) {
     if (opts.external) throw e
-    alert(String(e))
+    alert(errText(e))
   }
 }
 
@@ -403,7 +404,7 @@ export async function saveFile(name: string, content: string, flash = false, lab
   try {
     await Go.WriteFile(name, content)
   } catch (e) {
-    sys(`Could not save ${name}: ${e}`, 'error')
+    sys(`Could not save ${name}: ${errText(e)}`, 'error')
   }
 }
 
@@ -536,7 +537,7 @@ export async function authenticate(methodId: string) {
   try {
     await Go.Authenticate(methodId)
   } catch (e) {
-    sys(`Sign-in failed: ${e}`, 'error')
+    sys(`Sign-in failed: ${errText(e)}`, 'error')
   }
 }
 
@@ -728,7 +729,7 @@ async function saveFiles(atts: Attachment[] | undefined) {
     try {
       f.path = await Go.SaveReference(f.name, f.data)
     } catch (e) {
-      sys(`Couldn't save ${f.name}: ${String(e).replace(/^Error:\s*/, '')}`, 'error')
+      sys(`Couldn't save ${f.name}: ${errText(e)}`, 'error')
     }
   }
 }
@@ -784,7 +785,7 @@ async function startTurn(q: Queued) {
     store.set({ busy: false, activity: '' })
     turn = null
     History.endTurn()
-    sys(String(e), 'error')
+    sys(errText(e), 'error')
   }
 }
 
@@ -1133,7 +1134,7 @@ async function handleViewRequest(req: { id: string; kind: string; arg: string })
     }
     reply(undefined, `unknown request ${req.kind}`)
   } catch (e) {
-    reply(undefined, String(e))
+    reply(undefined, errText(e))
   }
 }
 
@@ -1282,7 +1283,7 @@ export async function setAgentModel(agentId: string, model: string) {
   try {
     store.set({ settings: (await Go.SetAgentModel(agentId, model)) as any })
   } catch (e) {
-    sys(`Could not switch model: ${e}`, 'error')
+    sys(`Could not switch model: ${errText(e)}`, 'error')
   }
 }
 
@@ -1296,7 +1297,7 @@ export async function downloadUpdate() {
   try {
     await Go.DownloadUpdate()
   } catch (e) {
-    alert(String(e))
+    alert(errText(e))
   }
 }
 
@@ -1307,7 +1308,7 @@ export async function installUpdate() {
   try {
     await Go.InstallUpdate()
   } catch (e) {
-    alert(String(e))
+    alert(errText(e))
   }
 }
 
@@ -1454,7 +1455,7 @@ export async function saveSkill(name: string, content: string): Promise<string |
     await refreshSkills()
     return null
   } catch (e) {
-    return String(e)
+    return errText(e)
   }
 }
 

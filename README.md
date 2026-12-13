@@ -1,6 +1,6 @@
 # App Design
 
-A desktop app (Wails + React) for designing mobile apps with **your own local AI agents**.
+A desktop app (Wails 3 + React) for designing mobile apps with **your own local AI agents**.
 Agents connect over the [Agent Client Protocol](https://agentclientprotocol.com) (ACP), write
 compact `.ui` files, and the canvas re-renders on every save while you watch. Comment on any
 element; comments go to the agent as tasks and its reply comes back into the thread.
@@ -8,8 +8,10 @@ element; comments go to the agent as tasks and its reply comes back into the thr
 ## Running
 
 ```bash
-wails dev          # live development
-wails build        # → build/bin/app-design.exe
+go install github.com/wailsapp/wails/v3/cmd/wails3@v3.1.0   # once
+wails3 dev         # live development
+wails3 build       # → bin/app-design.exe
+wails3 package     # → bin/app-design-amd64-installer.exe (needs NSIS on Windows)
 cd frontend && npm run gallery   # renderer-only gallery of examples/*/ *.ui
 go test ./internal/...           # ACP protocol round-trip test (fake agent)
 ```
@@ -83,7 +85,7 @@ about 85. Rich built-ins (`item`, `bar`, `tabs`, `list`, `section`, `seg`…), `
 |---|---|
 | `internal/acp` | ACP client: JSON-RPC over stdio, agent process, permissions, fs |
 | `internal/lang` | Embedded UIL reference + starter file |
-| `agents.go` `project.go` `config.go` | Wails-bound backend: sessions, file watcher, settings |
+| `agents.go` `project.go` `config.go` | Backend service the frontend calls: sessions, file watcher, settings |
 | `frontend/src/engine` | UIL parser → expander (`def`/`each`/`rep`/`slot`) → React renderer |
 | `frontend/src/ui` | Canvas (pan/zoom, select, comment pins, prototype mode), chat, comments, code drawer |
 | `frontend/src/state` | Store + actions (event wiring, prompt queue, comment↔agent loop) |

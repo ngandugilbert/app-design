@@ -1,7 +1,7 @@
 import { Check, Copy, Eye, EyeOff, RefreshCw } from 'lucide-react'
 import { useEffect, useState } from 'react'
-import * as Go from '../../wailsjs/go/main/App'
-import { EventsOn } from '../../wailsjs/runtime/runtime'
+import * as Go from '../../bindings/app-design/app'
+import { EventsOn } from '../wails'
 import { SettingRow, Switch } from './SettingRow'
 
 interface Status {

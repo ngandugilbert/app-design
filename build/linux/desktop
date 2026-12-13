@@ -1,0 +1,13 @@
+[Desktop Entry]
+Version=1.0
+Name=App Design
+Comment=Design apps with your coding agent
+# The Exec line includes %u to pass the URL to the application
+Exec=/usr/local/bin/app-design %u
+Terminal=false
+Type=Application
+Icon=app-design
+Categories=Utility;
+StartupWMClass=app-design
+
+ 

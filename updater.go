@@ -12,7 +12,6 @@ import (
 
 	"app-design/internal/update"
 
-	"github.com/wailsapp/wails/v2/pkg/runtime"
 )
 
 const updateEvery = 6 * time.Hour
@@ -81,7 +80,7 @@ func (a *App) setUpdate(fn func(*UpdateStatus)) {
 	fn(&u.st)
 	u.mu.Unlock()
 	if a.ctx != nil {
-		runtime.EventsEmit(a.ctx, "update:status", a.UpdateState())
+		a.emit("update:status", a.UpdateState())
 	}
 }
 
@@ -256,7 +255,7 @@ func (a *App) InstallUpdate() error {
 	}
 	go func() {
 		time.Sleep(300 * time.Millisecond) // let the call return to the UI
-		runtime.Quit(a.ctx)
+		a.app.Quit()
 	}()
 	return nil
 }

@@ -13,7 +13,6 @@ import (
 
 	"app-design/internal/mcpview"
 
-	"github.com/wailsapp/wails/v2/pkg/runtime"
 )
 
 // defaultMCPPort is tried first so most setups get the same address.
@@ -139,7 +138,7 @@ func (a *App) noteExternalCall(client, tool string) {
 	h.last = time.Now()
 	h.mu.Unlock()
 	if a.ctx != nil {
-		runtime.EventsEmit(a.ctx, "mcp:activity", a.ExternalMCPStatus())
+		a.emit("mcp:activity", a.ExternalMCPStatus())
 	}
 }
 
