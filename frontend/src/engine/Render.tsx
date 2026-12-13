@@ -41,6 +41,41 @@ function imgSrc(src: string | undefined, w: number, h: number): string | undefin
   if (!src) return
   if (src.startsWith('pic:')) return `https://picsum.photos/seed/${encodeURIComponent(src.slice(4))}/${Math.round(w * 2)}/${Math.round(h * 2)}`
   if (src.startsWith('face:')) return `https://i.pravatar.cc/${Math.round(w * 2)}?img=${encodeURIComponent(src.slice(5))}`
+  return sized(src, w, h)
+}
+
+/**
+ * Asks image CDNs that resize on request for the size we draw (2x for sharp
+ * screens). A bare Unsplash link serves the camera original, often 6000px:
+ * about 100 MB decoded per photo, copied again by every screenshot, enough
+ * to run the app out of memory.
+ */
+function sized(src: string, w: number, h: number): string {
+  let u: URL
+  try {
+    u = new URL(src)
+  } catch {
+    return src
+  }
+  const W = String(Math.min(2000, Math.max(16, Math.round(w * 2))))
+  const H = String(Math.min(2000, Math.max(16, Math.round(h * 2))))
+  const q = u.searchParams
+  if (u.hostname === 'images.unsplash.com' || u.hostname === 'plus.unsplash.com') {
+    q.set('w', W)
+    q.set('h', H)
+    if (!q.has('fit')) q.set('fit', 'crop')
+    q.set('auto', 'format')
+    if (!q.has('q')) q.set('q', '75')
+    return u.toString()
+  }
+  if (u.hostname === 'images.pexels.com') {
+    q.set('auto', 'compress')
+    q.set('cs', 'tinysrgb')
+    q.set('w', W)
+    q.set('h', H)
+    if (!q.has('fit')) q.set('fit', 'crop')
+    return u.toString()
+  }
   return src
 }
 
