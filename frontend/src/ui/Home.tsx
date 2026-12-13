@@ -530,7 +530,7 @@ export function Home() {
 
       <div className="home-body">
         <section className="home-hero">
-          <h1>Design apps with<br />your own agents.</h1>
+          <h1>From a sentence<br />to a screen.</h1>
           <p>Describe it. Watch screens build live on the canvas. Pin comments and send them all at once.</p>
           <IdeaComposer onBlank={() => setCreating(true)} />
           {creating && (
