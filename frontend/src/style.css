@@ -515,11 +515,20 @@ kbd { font-family: var(--mono); font-size: 11px; padding: 1px 5px; border-radius
 .frame-wrap.peeked .vframe { box-shadow: 0 0 0 2px var(--accent), 0 0 40px #8b8cff55, 0 30px 80px #0009; transition: box-shadow .2s; }
 
 /* chat: shown instead of the old sidebar agent card while no agent is connected */
-.agent-off { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; padding: 6px 6px 6px 12px; border-radius: var(--r-lg); background: var(--raised); font-size: 12.5px; color: var(--text2); }
-.agent-off-text { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.agent-off-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--faint); flex-shrink: 0; }
-.agent-off-dot.error { background: var(--err); }
-.agent-off-dot.connecting { background: var(--accent); animation: pulse 1s infinite; }
-.agent-off .btn.ghost { background: var(--press); }
+
+.composer-box.disabled:has(.composer-connect) { opacity: 1; }
+.composer-box.disabled:has(.composer-connect) textarea, .composer-box.disabled:has(.composer-connect) .icon-btn { opacity: .55; }
+.composer-wait { display: inline-flex; align-items: center; justify-content: center; width: 30px; height: 30px; color: var(--muted); }
 
 .md-table tr:nth-child(even) td { background: #ffffff05; }
+
+/* updates */
+.upd-side { color: var(--text); }
+.upd-side svg { color: var(--accent); }
+.upd-head { background: var(--accent-weak); color: var(--accent); }
+.upd-head:hover { background: #8b8cff2e; }
+.upd-pct { display: inline-flex; align-items: center; gap: 6px; font-size: 12.5px; color: var(--text2); font-variant-numeric: tabular-nums; }
+.upd-bar { height: 4px; margin: 0 16px 12px; border-radius: 2px; background: var(--press); overflow: hidden; }
+.upd-bar i { display: block; height: 100%; border-radius: 2px; background: var(--text); transition: width .2s; }
+.upd-note { margin: 0; padding: 0 16px 12px; font-size: 12px; line-height: 1.5; color: var(--muted); }
+.upd-notes { padding: 4px 16px 12px; max-height: 260px; overflow-y: auto; font-size: 12.5px; color: var(--text2); line-height: 1.6; user-select: text; }

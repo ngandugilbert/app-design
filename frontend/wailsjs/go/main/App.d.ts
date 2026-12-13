@@ -11,6 +11,10 @@ export function Authenticate(arg1:string):Promise<void>;
 
 export function CancelPrompt():Promise<void>;
 
+export function CancelUpdateDownload():Promise<void>;
+
+export function CheckForUpdates():Promise<main.UpdateStatus>;
+
 export function CloseProject():Promise<void>;
 
 export function CloudProjects():Promise<Array<main.CloudProject>>;
@@ -31,11 +35,15 @@ export function DisconnectAgent():Promise<void>;
 
 export function DownloadProject(arg1:string):Promise<string>;
 
+export function DownloadUpdate():Promise<void>;
+
 export function ExternalMCPStatus():Promise<main.MCPStatus>;
 
 export function GetSettings():Promise<main.Settings>;
 
 export function GetSkill(arg1:string):Promise<skills.Skill>;
+
+export function InstallUpdate():Promise<void>;
 
 export function LanguageSpec():Promise<string>;
 
@@ -79,13 +87,19 @@ export function SetExternalMCP(arg1:boolean):Promise<main.MCPStatus>;
 
 export function SetSkillEnabled(arg1:string,arg2:boolean):Promise<void>;
 
+export function SetUpdateCheck(arg1:boolean):Promise<main.UpdateStatus>;
+
 export function SignIn(arg1:string,arg2:string):Promise<main.Account>;
 
 export function SignOut():Promise<void>;
 
 export function SignUp(arg1:string,arg2:string):Promise<main.Account>;
 
+export function SkipUpdate(arg1:string):Promise<main.UpdateStatus>;
+
 export function SyncNow():Promise<void>;
+
+export function UpdateState():Promise<main.UpdateStatus>;
 
 export function UploadProject(arg1:string):Promise<main.CloudStatus>;
 

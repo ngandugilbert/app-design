@@ -1,5 +1,6 @@
 import { AlertCircle, AlertTriangle, Cloud, CloudAlert, CloudOff, CloudUpload, Wand2, ChevronsUpDown, FileCode2, FolderOpen, House, PanelLeftClose, Plus, Settings, Smartphone, SwatchBook } from 'lucide-react'
 import { SelectionLoader } from './Loaders'
+import { UpdateButton } from './Update'
 import { Switch } from './Skills'
 import { useEffect, useMemo, useState } from 'react'
 import * as Go from '../../wailsjs/go/main/App'
@@ -221,6 +222,7 @@ export function Sidebar() {
 
       <div className="sb-foot">
         <CloudRow />
+        <UpdateButton variant="sidebar" />
         <button className="sb-item" onClick={() => store.set({ showSettings: true })}><Settings size={14} /> <span className="sb-label">Settings</span></button>
       </div>
     </aside>

@@ -1,4 +1,4 @@
-import { Bot, Copy, Plug, Plus, ScrollText, SlidersHorizontal, Trash2, X } from 'lucide-react'
+import { ArrowDownToLine, Bot, Copy, Plug, Plus, ScrollText, SlidersHorizontal, Trash2, X } from 'lucide-react'
 import { ReactNode, useEffect, useState } from 'react'
 import * as Go from '../../wailsjs/go/main/App'
 import { connectAgent, disconnectAgent, saveAgents, setAgentModel, setAutoApprove, setAutoFix } from '../state/actions'
@@ -6,12 +6,14 @@ import { AgentConfig, store, useStore } from '../state/store'
 import { ExternalMCPSettings } from './ExternalMCP'
 import { SettingRow, Switch } from './SettingRow'
 import { Select } from './Select'
+import { UpdateSettings } from './Update'
 
-type Section = 'general' | 'agents' | 'outside' | 'log'
+type Section = 'general' | 'agents' | 'outside' | 'updates' | 'log'
 const SECTIONS: { id: Section; label: string; icon: ReactNode; title: string; desc: string }[] = [
   { id: 'general', label: 'General', icon: <SlidersHorizontal size={15} />, title: 'General', desc: 'How the agent works on your designs.' },
   { id: 'agents', label: 'Agents', icon: <Bot size={15} />, title: 'Agents', desc: 'Agents that speak the Agent Client Protocol over stdio. Each command runs in the project folder.' },
   { id: 'outside', label: 'Outside agents', icon: <Plug size={15} />, title: 'Outside agents', desc: 'Let agents running elsewhere on this computer link to a design over MCP.' },
+  { id: 'updates', label: 'Updates', icon: <ArrowDownToLine size={15} />, title: 'Updates', desc: 'New versions of App Design are published on GitHub.' },
   { id: 'log', label: 'Agent log', icon: <ScrollText size={15} />, title: 'Agent log', desc: 'Raw output from the connected agent, for troubleshooting.' },
 ]
 
@@ -50,6 +52,7 @@ export function SettingsModal() {
               </>
             )}
             {section === 'outside' && <ExternalMCPSettings />}
+            {section === 'updates' && <UpdateSettings />}
             {section === 'log' && <LogSettings />}
           </div>
         </div>

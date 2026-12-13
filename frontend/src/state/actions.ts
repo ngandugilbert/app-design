@@ -5,7 +5,7 @@ import { buildDoc, collectSigs, describeKey, DS } from '../engine/doc'
 import { applyStyle, StyleChoice, withDevice } from '../ui/styles'
 import * as History from './history'
 import { render as renderShot, renderAt, snapshot } from './snapshot'
-import { AgentStatus, Attachment, ChatItem, CloudStatus, Comment, IssueRef, PermOption, Queued, savePref, store, uid, unsent } from './store'
+import { AgentStatus, Attachment, ChatItem, CloudStatus, Comment, IssueRef, PermOption, Queued, savePref, store, uid, unsent, UpdateStatus } from './store'
 
 const S = () => store.get()
 
@@ -1154,7 +1154,7 @@ function viewportLabel(sc: { device: Device }, size: { w?: number; h?: number; f
   return `${sc.device === 'web' ? 'website' : 'desktop app'}, ${w}px wide, breakpoint ${bp}${size?.full ? ', full page' : ''}`
 }
 
-const EVENTS = ['view:request', 'files:changed', 'agent:status', 'agent:update', 'agent:turn', 'agent:permission', 'agent:permission:done', 'agent:log']
+const EVENTS = ['update:status', 'view:request', 'files:changed', 'agent:status', 'agent:update', 'agent:turn', 'agent:permission', 'agent:permission:done', 'agent:log']
 
 let booted = false
 export async function boot() {
@@ -1202,6 +1202,8 @@ export async function boot() {
   EventsOn('agent:permission:done', (id: string) => {
     setChat((c) => c.map((x) => (x.kind === 'permission' && x.id === id && !x.chosen ? { ...x, chosen: 'Cancelled' } : x)))
   })
+  EventsOn('update:status', (u: UpdateStatus) => store.set({ update: u }))
+  Go.UpdateState().then((u) => store.set({ update: u as UpdateStatus }))
   EventsOn('agent:log', (line: string) => {
     store.set((s) => ({ logs: [...s.logs.slice(-300), line] }))
   })
@@ -1216,6 +1218,43 @@ export async function setAgentModel(agentId: string, model: string) {
   } catch (e) {
     sys(`Could not switch model: ${e}`, 'error')
   }
+}
+
+// ---------- updates ----------
+
+export async function checkForUpdates() {
+  store.set({ update: (await Go.CheckForUpdates()) as UpdateStatus })
+}
+
+export async function downloadUpdate() {
+  try {
+    await Go.DownloadUpdate()
+  } catch (e) {
+    alert(String(e))
+  }
+}
+
+/** Saves everything, then quits so the update can install; the new version opens when it's done. */
+export async function installUpdate() {
+  if (S().busy && !confirm('The agent is still working. Stop it and restart to update?')) return
+  await flushSaves()
+  try {
+    await Go.InstallUpdate()
+  } catch (e) {
+    alert(String(e))
+  }
+}
+
+export function cancelUpdateDownload() {
+  Go.CancelUpdateDownload()
+}
+
+export async function skipUpdate(version: string) {
+  store.set({ update: (await Go.SkipUpdate(version)) as UpdateStatus })
+}
+
+export async function setUpdateCheck(on: boolean) {
+  store.set({ update: (await Go.SetUpdateCheck(on)) as UpdateStatus })
 }
 
 export async function saveAgents(agents: any[]) {

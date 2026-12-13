@@ -34,6 +34,10 @@ type Settings struct {
 	CloudDirs map[string]string `json:"cloudDirs,omitempty"`
 	// MCP is the server that agents outside the app connect to.
 	MCP ExternalMCP `json:"mcp"`
+	// Updates: the background check is on unless NoUpdateCheck; a skipped
+	// version doesn't show its notice.
+	NoUpdateCheck  bool   `json:"noUpdateCheck,omitempty"`
+	SkippedVersion string `json:"skippedVersion,omitempty"`
 }
 
 // ExternalMCP keeps the external server's address and key stable across

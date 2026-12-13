@@ -18,6 +18,14 @@ export function CancelPrompt() {
   return window['go']['main']['App']['CancelPrompt']();
 }
 
+export function CancelUpdateDownload() {
+  return window['go']['main']['App']['CancelUpdateDownload']();
+}
+
+export function CheckForUpdates() {
+  return window['go']['main']['App']['CheckForUpdates']();
+}
+
 export function CloseProject() {
   return window['go']['main']['App']['CloseProject']();
 }
@@ -58,6 +66,10 @@ export function DownloadProject(arg1) {
   return window['go']['main']['App']['DownloadProject'](arg1);
 }
 
+export function DownloadUpdate() {
+  return window['go']['main']['App']['DownloadUpdate']();
+}
+
 export function ExternalMCPStatus() {
   return window['go']['main']['App']['ExternalMCPStatus']();
 }
@@ -68,6 +80,10 @@ export function GetSettings() {
 
 export function GetSkill(arg1) {
   return window['go']['main']['App']['GetSkill'](arg1);
+}
+
+export function InstallUpdate() {
+  return window['go']['main']['App']['InstallUpdate']();
 }
 
 export function LanguageSpec() {
@@ -154,6 +170,10 @@ export function SetSkillEnabled(arg1, arg2) {
   return window['go']['main']['App']['SetSkillEnabled'](arg1, arg2);
 }
 
+export function SetUpdateCheck(arg1) {
+  return window['go']['main']['App']['SetUpdateCheck'](arg1);
+}
+
 export function SignIn(arg1, arg2) {
   return window['go']['main']['App']['SignIn'](arg1, arg2);
 }
@@ -166,8 +186,16 @@ export function SignUp(arg1, arg2) {
   return window['go']['main']['App']['SignUp'](arg1, arg2);
 }
 
+export function SkipUpdate(arg1) {
+  return window['go']['main']['App']['SkipUpdate'](arg1);
+}
+
 export function SyncNow() {
   return window['go']['main']['App']['SyncNow']();
+}
+
+export function UpdateState() {
+  return window['go']['main']['App']['UpdateState']();
 }
 
 export function UploadProject(arg1) {

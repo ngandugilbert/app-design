@@ -36,6 +36,27 @@ export interface AgentStatus {
   models?: ModelInfo[]
 }
 
+export interface UpdateStatus {
+  state: 'idle' | 'checking' | 'current' | 'available' | 'downloading' | 'ready' | 'installing' | 'error'
+  current: string
+  latest?: string
+  name?: string
+  notes?: string
+  url?: string
+  date?: string
+  size?: number
+  progress: number
+  error?: string
+  message?: string
+  checkedAt?: number
+  skipped: boolean
+  autoCheck: boolean
+  dev: boolean
+}
+
+/** An update worth telling the user about (not skipped, not a dev build). */
+export const updateWaiting = (u: UpdateStatus | null) => !!u && !u.skipped && (u.state === 'available' || u.state === 'downloading' || u.state === 'ready')
+
 export interface Account {
   signedIn: boolean
   email: string
@@ -183,7 +204,8 @@ export interface State {
   logs: string[]
   focus: { screen: string; v: number } | null
   /** Settings window: closed, or open (on a section). */
-  showSettings: boolean | 'general' | 'agents' | 'outside' | 'log'
+  showSettings: boolean | 'general' | 'agents' | 'outside' | 'updates' | 'log'
+  update: UpdateStatus | null
   showHelp: boolean
   changedKeys: { keys: string[]; v: number }
   attachments: Attachment[] // composer attachments
@@ -287,6 +309,7 @@ export const store = createStore<State>({
   logs: [],
   focus: null,
   showSettings: false,
+  update: null,
   showHelp: false,
   changedKeys: { keys: [], v: 0 },
   attachments: [],

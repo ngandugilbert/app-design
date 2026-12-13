@@ -282,6 +282,8 @@ export namespace main {
 	    lastAgent: string;
 	    cloudDirs?: Record<string, string>;
 	    mcp: ExternalMCP;
+	    noUpdateCheck?: boolean;
+	    skippedVersion?: string;
 	
 	    static createFrom(source: any = {}) {
 	        return new Settings(source);
@@ -295,6 +297,8 @@ export namespace main {
 	        this.lastAgent = source["lastAgent"];
 	        this.cloudDirs = source["cloudDirs"];
 	        this.mcp = this.convertValues(source["mcp"], ExternalMCP);
+	        this.noUpdateCheck = source["noUpdateCheck"];
+	        this.skippedVersion = source["skippedVersion"];
 	    }
 	
 		convertValues(a: any, classs: any, asMap: boolean = false): any {
@@ -314,6 +318,46 @@ export namespace main {
 		    }
 		    return a;
 		}
+	}
+	export class UpdateStatus {
+	    state: string;
+	    current: string;
+	    latest?: string;
+	    name?: string;
+	    notes?: string;
+	    url?: string;
+	    date?: string;
+	    size?: number;
+	    progress: number;
+	    error?: string;
+	    message?: string;
+	    checkedAt?: number;
+	    skipped: boolean;
+	    autoCheck: boolean;
+	    dev: boolean;
+	
+	    static createFrom(source: any = {}) {
+	        return new UpdateStatus(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.state = source["state"];
+	        this.current = source["current"];
+	        this.latest = source["latest"];
+	        this.name = source["name"];
+	        this.notes = source["notes"];
+	        this.url = source["url"];
+	        this.date = source["date"];
+	        this.size = source["size"];
+	        this.progress = source["progress"];
+	        this.error = source["error"];
+	        this.message = source["message"];
+	        this.checkedAt = source["checkedAt"];
+	        this.skipped = source["skipped"];
+	        this.autoCheck = source["autoCheck"];
+	        this.dev = source["dev"];
+	    }
 	}
 
 }

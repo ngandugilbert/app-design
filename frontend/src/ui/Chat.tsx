@@ -293,20 +293,6 @@ export function ChatPanel() {
       </div>
       <div className="composer">
         <PendingPrompt />
-        {agent.state !== 'connected' && agent.state !== 'auth' && (
-          <div className="agent-off">
-            <span className={`agent-off-dot ${agent.state}`} />
-            <span className="agent-off-text" title={agent.message}>
-              {agent.state === 'connecting' ? `Connecting to ${agent.name ?? 'the agent'}…` : agent.state === 'error' ? `${agent.name ?? 'Agent'} disconnected` : 'No agent connected'}
-            </span>
-            {agent.state !== 'connecting' && (
-              <>
-                <button className="btn ghost xs" onClick={() => store.set({ showSettings: 'agents' })}>Settings</button>
-                <button className="btn primary xs" onClick={reconnect}>Connect</button>
-              </>
-            )}
-          </div>
-        )}
         {slash && (
           <SkillPicker
             filter={slash?.[1] ?? ''}
@@ -369,6 +355,9 @@ export function ChatPanel() {
             placeholder={
               connected
                 ? attachments.length ? 'Say what to do with them. Refer to them as [Image 1] / [File 2]…' : busy ? 'Queue another instruction…' : 'Describe a screen, flow or change…'
+                : agent.state === 'connecting' ? `Connecting to ${agent.name ?? 'your agent'}…`
+                : agent.state === 'error' ? `${agent.name ?? 'The agent'} disconnected. Reconnect to keep designing.`
+                : agent.state === 'auth' ? `Sign in to ${agent.name ?? 'the agent'} to start designing`
                 : 'Connect an agent to start designing'
             }
             onChange={(e) => setText(e.target.value)}
@@ -397,9 +386,17 @@ export function ChatPanel() {
           <div className="composer-bar">
             <button className="icon-btn" title="New conversation" onClick={(e) => { e.stopPropagation(); newChat() }} disabled={!connected}><SquarePen size={15} /></button>
             <button className="icon-btn" title="Attach files (or drop / paste them)" disabled={!connected} onClick={(e) => { e.stopPropagation(); fileInput.current?.click() }}><Paperclip size={15} /></button>
-            <span className="hint">Drop files · click elements · / for skills</span>
+            {connected && <span className="hint">Drop files · click elements · / for skills</span>}
             <span style={{ flex: 1 }} />
-            {busy && !canSend ? (
+            {!connected ? (
+              agent.state === 'connecting' ? (
+                <span className="composer-wait"><SelectionLoader size={14} /></span>
+              ) : agent.state !== 'auth' ? (
+                <button className="btn primary xs composer-connect" title={agent.message} onClick={(e) => { e.stopPropagation(); store.get().settings?.agents?.length ? reconnect() : store.set({ showSettings: 'agents' }) }}>
+                  {agent.state === 'error' ? 'Reconnect' : 'Connect'}
+                </button>
+              ) : null
+            ) : busy && !canSend ? (
               <button className="send stop" title="Stop" onClick={(e) => { e.stopPropagation(); cancelPrompt() }}><Square size={12} fill="currentColor" /></button>
             ) : (
               <button className="send" title={busy ? 'Queue' : 'Send'} disabled={!canSend} onClick={(e) => { e.stopPropagation(); submit() }}><ArrowUp size={16} /></button>

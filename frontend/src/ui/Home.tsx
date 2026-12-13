@@ -1,6 +1,7 @@
 import { AppWindow, ArrowRight, ArrowUp, Bot, Globe, Smartphone, Sparkles, Cloud, CloudDownload, CloudOff, CloudUpload, Trash2, UserRound, Eye, FolderOpen, MessageSquarePlus, Palette, Paperclip, Plus, Wand2, BookMarked, Folder, X } from 'lucide-react'
 import { ReactNode, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import * as Go from '../../wailsjs/go/main/App'
+import { UpdateButton } from './Update'
 import { defaultSize, Device, DEVICE_NAMES, guessDevice, isPhone } from '../engine/device'
 import { buildDoc } from '../engine/doc'
 import { DEVICES, ScreenView } from '../engine/Render'
@@ -521,6 +522,7 @@ export function Home() {
         <span className="logo-mark" />
         <span className="home-brand">App Design</span>
         <span style={{ flex: 1 }} />
+        <UpdateButton variant="header" />
         <button className="btn ghost sm" onClick={() => store.set({ showAccount: true })}>
           <UserRound size={13} /> {account.signedIn ? account.email : 'Sign in'}
         </button>

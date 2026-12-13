@@ -16,6 +16,7 @@ type App struct {
 	agents   agentHost
 	viewer   *viewer
 	external externalHost
+	updates  updater
 	cloud    cloudHost
 }
 
@@ -31,6 +32,7 @@ func (a *App) startup(ctx context.Context) {
 		_ = a.startExternal()
 	}
 	a.startCloud()
+	a.startUpdater()
 }
 
 func (a *App) shutdown(ctx context.Context) {
