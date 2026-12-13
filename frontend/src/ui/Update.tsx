@@ -69,6 +69,7 @@ export function UpdateSettings() {
         <SettingRow title="Check automatically" desc="Look for a new version when App Design starts and every few hours." onClick={() => setUpdateCheck(!u.autoCheck)}>
           <Switch on={u.autoCheck} />
         </SettingRow>
+        {u.installError && <p className="upd-note err">{u.installError}</p>}
       </div>
 
       {(newer || failedDownload) && (

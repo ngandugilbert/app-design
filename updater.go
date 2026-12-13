@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -33,7 +34,14 @@ type UpdateStatus struct {
 	Skipped   bool    `json:"skipped"`             // the user chose to skip this version
 	AutoCheck bool    `json:"autoCheck"`
 	Dev       bool    `json:"dev"` // a development build: never installs
+	// InstallError explains why the last "Restart and install" didn't take.
+	InstallError string `json:"installError,omitempty"`
 }
+
+// updateRoot is where downloads, the helper and its log live.
+func updateRoot() string { return filepath.Join(os.TempDir(), "app-design-update") }
+
+func resultPath() string { return filepath.Join(updateRoot(), "last-result.json") }
 
 type updater struct {
 	mu     sync.Mutex
@@ -49,8 +57,12 @@ func (a *App) startUpdater() {
 		update.CleanupOld(exe)
 	}
 	u := &a.updates
+	st := UpdateStatus{State: "idle", Current: appVersion()}
+	if r, ok := update.TakeResult(resultPath()); ok && !r.OK && update.Newer(r.Version, appVersion()) {
+		st.InstallError = fmt.Sprintf("The update to %s didn't install: %s. Details are in %s", r.Version, strings.TrimSuffix(r.Error, "."), r.Log)
+	}
 	u.mu.Lock()
-	u.st = UpdateStatus{State: "idle", Current: appVersion()}
+	u.st = st
 	u.mu.Unlock()
 	go func() {
 		time.Sleep(8 * time.Second) // let the window come up first
@@ -171,7 +183,7 @@ func (a *App) DownloadUpdate() error {
 	a.setUpdate(func(s *UpdateStatus) { s.State, s.Progress, s.Error = "downloading", 0, "" })
 	go func() {
 		defer cancel()
-		dir := filepath.Join(os.TempDir(), "app-design-update", rel.Version)
+		dir := filepath.Join(updateRoot(), rel.Version)
 		var lastSent float64
 		file, err := update.Download(ctx, rel, asset, dir, func(done, total int64) {
 			if total <= 0 {
@@ -230,11 +242,14 @@ func (a *App) InstallUpdate() error {
 	if resolved, err := filepath.EvalSymlinks(exe); err == nil {
 		exe = resolved
 	}
-	plan := update.Plan{File: file, Kind: kind, Exe: exe, PID: os.Getpid()}
+	u.mu.Lock()
+	version := u.st.Latest
+	u.mu.Unlock()
+	plan := update.Plan{File: file, Kind: kind, Exe: exe, PID: os.Getpid(), Version: version, Result: resultPath()}
 	if update.Installed(exe) {
 		plan.InstallDir = filepath.Dir(exe)
 	}
-	a.setUpdate(func(s *UpdateStatus) { s.State = "installing" })
+	a.setUpdate(func(s *UpdateStatus) { s.State, s.InstallError = "installing", "" })
 	if err := update.Apply(plan); err != nil {
 		a.setUpdate(func(s *UpdateStatus) { s.State, s.Error = "error", err.Error() })
 		return err

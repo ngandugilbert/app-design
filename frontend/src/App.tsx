@@ -3,7 +3,7 @@ import { useEffect, useMemo } from 'react'
 import { boot, goHome, pendingComments, redo, toggleRight, undo } from './state/actions'
 import { bootCloud } from './state/cloud'
 import { store, useStore } from './state/store'
-import { AccountModal } from './ui/Account'
+import { AccountScreen } from './ui/Account'
 import { Canvas } from './ui/Canvas'
 import { ChatPanel } from './ui/Chat'
 import { HelpModal, SettingsModal } from './ui/Chrome'
@@ -102,7 +102,7 @@ export default function App() {
       )}
       {showSettings && <SettingsModal />}
       {showHelp && <HelpModal />}
-      {showAccount && <AccountModal />}
+      {showAccount && <AccountScreen />}
       {showStyle && project && <StylePicker key={showStyle} />}
       {showSkills !== null && project && <SkillsModal />}
     </div>

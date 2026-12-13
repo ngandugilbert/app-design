@@ -59,3 +59,6 @@ func apply(p Plan) error {
 	}
 	return cmd.Process.Release()
 }
+
+// runHelper is only used on Windows; elsewhere apply runs a shell script.
+func runHelper(string) int { return 1 }

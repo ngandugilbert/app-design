@@ -7,5 +7,6 @@ import './ui/style-picker.css'
 import './ui/loaders.css'
 import './ui/home.css'
 import './ui/select.css'
+import './ui/auth.css'
 
 createRoot(document.getElementById('root')!).render(<App />)

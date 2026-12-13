@@ -4,6 +4,7 @@ import (
 	"archive/tar"
 	"archive/zip"
 	"compress/gzip"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -19,6 +20,34 @@ type Plan struct {
 	Exe        string // the running executable
 	InstallDir string // Windows: folder the installer installed into ("" if not installed)
 	PID        int    // the running app; the helper waits for it to exit
+	Version    string // the version being installed
+	Result     string // where the helper records how it went (see TakeResult)
+}
+
+// HelperFlag starts the executable as the update helper (Windows):
+// app-design --apply-update <plan.json>
+const HelperFlag = "--apply-update"
+
+// RunHelper applies the plan saved at planPath and returns an exit code.
+func RunHelper(planPath string) int { return runHelper(planPath) }
+
+// Result is what the helper writes after an install attempt.
+type Result struct {
+	Version string `json:"version"`
+	OK      bool   `json:"ok"`
+	Error   string `json:"error,omitempty"`
+	Log     string `json:"log,omitempty"`
+}
+
+// TakeResult reads and removes the result of the last install attempt.
+func TakeResult(path string) (Result, bool) {
+	var r Result
+	b, err := os.ReadFile(path)
+	if err != nil {
+		return r, false
+	}
+	_ = os.Remove(path)
+	return r, json.Unmarshal(b, &r) == nil
 }
 
 // Installed reports whether exe was installed by the Windows installer (it

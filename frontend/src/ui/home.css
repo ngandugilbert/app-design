@@ -118,12 +118,6 @@
 .pcard-cloud.action { opacity: 0; transition: opacity .12s; }
 .pcard:hover .pcard-cloud.action, .pcard-cloud.action:focus-visible { opacity: 1; }
 .pcard-cloud.action:hover { color: var(--text); }
-.account-modal { width: 380px; }
-.account-form { display: flex; flex-direction: column; gap: 10px; }
-.account-form input { height: 38px; padding: 0 12px; border-radius: var(--r); background: var(--bg); outline: none; }
-.account-form input:focus { border-color: var(--text2); }
-.account-err { color: var(--err); font-size: 12.5px; }
-.account-info { color: var(--ok); font-size: 12.5px; line-height: 1.5; }
 
 /* borderless composer controls (keyboard focus ring stays) */
 .idea .sel.pill .sel-trigger:not(:focus-visible) { box-shadow: none; }

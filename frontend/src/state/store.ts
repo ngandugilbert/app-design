@@ -52,6 +52,7 @@ export interface UpdateStatus {
   skipped: boolean
   autoCheck: boolean
   dev: boolean
+  installError?: string
 }
 
 /** An update worth telling the user about (not skipped, not a dev build). */

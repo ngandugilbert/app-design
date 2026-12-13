@@ -5,6 +5,7 @@ import (
 	"os"
 
 	"app-design/internal/mcpview"
+	"app-design/internal/update"
 
 	"github.com/wailsapp/wails/v2"
 	"github.com/wailsapp/wails/v2/pkg/options"
@@ -21,6 +22,10 @@ func main() {
 			os.Exit(1)
 		}
 		return
+	}
+	// Update helper mode (Windows), started from a copy in the download folder.
+	if len(os.Args) >= 3 && os.Args[1] == update.HelperFlag {
+		os.Exit(update.RunHelper(os.Args[2]))
 	}
 	app := NewApp()
 	err := wails.Run(&options.App{
