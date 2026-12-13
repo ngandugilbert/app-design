@@ -1,0 +1,7 @@
+app "Wander" device=ios
+theme
+  primary #E4572E
+  accent #F2A541
+  font DM Sans
+  heading Fraunces
+  radius 18

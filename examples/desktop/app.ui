@@ -1,0 +1,6 @@
+app "Notebook" device=desktop
+theme
+  primary #2563EB
+  accent #F59E0B
+  font Inter
+  radius 8

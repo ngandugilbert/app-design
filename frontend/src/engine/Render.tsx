@@ -1,28 +1,28 @@
 import * as Lucide from 'lucide-react'
 import { createContext, CSSProperties, ReactNode, useContext } from 'react'
+import { defaultSize, Device, isPhone, PHONES } from './device'
 import type { Doc, Screen, UNode } from './doc'
-import { atomStyle, Dir, firstWord, has } from './style'
-import { color, Theme } from './theme'
+import { atomStyle, Dir, firstWord, has, responsive } from './style'
+import { color, fontStack, Theme } from './theme'
 import './engine.css'
+import { findIcon } from './icons'
 
 interface RCtx {
   theme: Theme
-  device: 'ios' | 'android'
+  device: Device
+  /** Width of the frame (viewport) in px: picks breakpoints and wide/narrow layouts. */
+  width: number
 }
 const Ctx = createContext<RCtx>(null!)
 
-const pascal = (s: string) =>
-  s
-    .split(/[-_\s]+/)
-    .filter(Boolean)
-    .map((w) => w[0].toUpperCase() + w.slice(1))
-    .join('')
-
-const L = Lucide as unknown as Record<string, Lucide.LucideIcon>
+/** Provides a theme to `El` outside a screen (e.g. the design-system board). */
+export function Scope({ theme, device = 'ios', width, children }: { theme: Theme; device?: Device; width?: number; children: ReactNode }) {
+  return <Ctx.Provider value={{ theme, device, width: width ?? defaultSize(device).w }}>{children}</Ctx.Provider>
+}
 
 export function Icon({ name, size = 22, c, sw = 2 }: { name?: string; size?: number; c?: string; sw?: number }) {
   if (!name) return null
-  const Cmp = L[pascal(name)] ?? L[pascal(name) + 'Icon'] ?? Lucide.Square
+  const Cmp = findIcon(name) ?? Lucide.Square
   return <Cmp size={size} color={c ?? 'currentColor'} strokeWidth={sw} style={{ flexShrink: 0 }} />
 }
 
@@ -75,8 +75,12 @@ const TEXT: Record<string, CSSProperties> = {
   link: { fontSize: 15, fontWeight: 600 },
 }
 
-export function El({ n, parent }: { n: UNode; parent: Dir }): ReactNode {
-  const { theme: t, device } = useContext(Ctx)
+export function El({ n: raw, parent }: { n: UNode; parent: Dir }): ReactNode {
+  const { theme: t, device, width } = useContext(Ctx)
+  const n = responsive(raw, width)
+  if (!n) return null
+  const phone = isPhone(device)
+  const wide = width >= 768
   const C = t.colors
   const label = n.a[0] ?? ''
   const R = t.radius
@@ -101,8 +105,57 @@ export function El({ n, parent }: { n: UNode; parent: Dir }): ReactNode {
           ))}
         </div>
       )
-    case 'grid':
-      return sp({ display: 'grid', gridTemplateColumns: `repeat(${num(n.p.cols, 2)}, minmax(0, 1fr))`, gap: 12 }, 'none')
+    case 'grid': {
+      const auto = /^auto(?::(\d+))?$/.exec(n.p.cols ?? '')
+      const tmpl = auto ? `repeat(auto-fill, minmax(min(${auto[1] ?? 220}px, 100%), 1fr))` : `repeat(${num(n.p.cols, 2)}, minmax(0, 1fr))`
+      return sp({ display: 'grid', gridTemplateColumns: tmpl, gap: 12 }, 'none')
+    }
+    case 'page':
+      return sp({ ...COL, width: '100%', maxWidth: 1200, marginLeft: 'auto', marginRight: 'auto', alignSelf: 'center',
+        paddingLeft: width < 768 ? 16 : width < 1024 ? 24 : 32, paddingRight: width < 768 ? 16 : width < 1024 ? 24 : 32 }, 'col')
+    case 'nav':
+      return <Nav n={n} />
+    case 'sidebar':
+      return <Sidebar n={n} />
+    case 'footer':
+      return sp({ ...COL, background: C.surface, borderTop: `1px solid ${C.border}`, padding: wide ? '48px 32px 32px' : '32px 16px 24px', gap: 28, flexShrink: 0, alignSelf: 'stretch' }, 'col', (
+        <>
+          {n.c.length > 0 && (
+            <div style={{ display: 'grid', gridTemplateColumns: wide ? 'repeat(auto-fit, minmax(160px, 1fr))' : 'repeat(2, minmax(0, 1fr))', gap: wide ? 32 : 24, width: '100%', maxWidth: n.p.maxw ? num(n.p.maxw, 1200) : undefined, margin: '0 auto' }}>
+              <Kids n={n} dir="col" />
+            </div>
+          )}
+          {label && <div style={{ fontSize: 13, color: C.muted, borderTop: n.c.length ? `1px solid ${C.border}` : undefined, paddingTop: n.c.length ? 20 : 0, width: '100%', maxWidth: n.p.maxw ? num(n.p.maxw, 1200) : undefined, margin: '0 auto' }}>{label}</div>}
+        </>
+      ))
+    case 'table':
+      return <Table n={n} />
+    case 'tr':
+      return sp({ ...ROW, gap: 16, fontSize: 14 }, 'row', (
+        <>
+          {(n.a[0] ?? '').split('|').map((c, i) => <span key={i} style={{ flex: 1 }}>{c.trim()}</span>)}
+          <Kids n={n} dir="row" />
+        </>
+      ))
+    case 'menubar': {
+      const sel = num(n.p.sel, -1)
+      return sp({ ...ROW, height: 30, padding: '0 6px', gap: 2, fontSize: 13, background: C.surface, borderBottom: `1px solid ${C.border}`, flexShrink: 0 }, 'row', (
+        <>
+          {n.a.map((m, i) => (
+            <span key={i} style={{ padding: '4px 10px', borderRadius: 6, background: i === sel ? `color-mix(in srgb, ${C.muted} 16%, transparent)` : undefined }}>{m}</span>
+          ))}
+          <Kids n={n} dir="row" />
+        </>
+      ))
+    }
+    case 'statusbar':
+      return sp({ ...ROW, height: 26, padding: '0 12px', gap: 16, fontSize: 12, color: C.muted, background: C.surface, borderTop: `1px solid ${C.border}`, flexShrink: 0 }, 'row', (
+        <>
+          {n.a[0] && <span>{n.a[0]}</span>}
+          {n.a.length > 1 && <span style={{ ...ROW, gap: 16, marginLeft: 'auto' }}>{n.a.slice(1).map((x, i) => <span key={i}>{x}</span>)}</span>}
+          <Kids n={n} dir="row" />
+        </>
+      ))
     case 'scroll':
       return has(n, 'x')
         ? sp({ ...ROW, alignItems: 'stretch', overflowX: 'auto', gap: 12, scrollbarWidth: 'none' }, 'row',
@@ -125,7 +178,7 @@ export function El({ n, parent }: { n: UNode; parent: Dir }): ReactNode {
         <>
           {(label || n.a[1]) && (
             <div style={{ ...ROW, justifyContent: 'space-between' }}>
-              <span style={{ fontSize: 18, fontWeight: 650 }}>{label}</span>
+              <span style={{ fontSize: 18, fontWeight: 650, fontFamily: fontStack(t.heading) }}>{label}</span>
               {n.a[1] && <span style={{ fontSize: 14, fontWeight: 600, color: C.primary }}>{n.a[1]}</span>}
             </div>
           )}
@@ -144,6 +197,7 @@ export function El({ n, parent }: { n: UNode; parent: Dir }): ReactNode {
           data-to={n.p.to}
           style={atomStyle(n, t, parent, {
             ...TEXT[n.t],
+            ...(n.t === 'h1' || n.t === 'h2' || n.t === 'h3' ? { fontFamily: fontStack(t.heading) } : {}),
             color: n.t === 'cap' ? C.muted : n.t === 'link' ? C.primary : undefined,
             whiteSpace: 'pre-wrap',
             overflowWrap: 'anywhere',
@@ -421,6 +475,22 @@ export function El({ n, parent }: { n: UNode; parent: Dir }): ReactNode {
     case 'bar': {
       const acts = (n.p.act ?? '').split(',').filter(Boolean)
       const large = has(n, 'large')
+      if (!phone)
+        return sp({ ...ROW, gap: 12, minHeight: large ? 76 : 60, padding: wide ? '0 24px' : '0 16px', borderBottom: `1px solid ${C.border}`, flexShrink: 0 }, 'row', (
+          <>
+            {has(n, 'back') && <span style={{ width: 34, height: 34, display: 'grid', placeItems: 'center', borderRadius: 8, marginLeft: -6 }}><Icon name="arrow-left" size={20} /></span>}
+            <div style={{ ...COL, minWidth: 0, gap: 2 }}>
+              <span style={{ fontSize: large ? 28 : 20, fontWeight: 700, letterSpacing: large ? -0.5 : -0.2, fontFamily: fontStack(t.heading), overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{label}</span>
+              {n.a[1] && <span style={{ fontSize: 14, color: C.muted }}>{n.a[1]}</span>}
+            </div>
+            <div style={{ ...ROW, gap: 8, marginLeft: 'auto' }}>
+              <Kids n={n} dir="row" />
+              {acts.map((a) => (
+                <span key={a} style={{ width: 36, height: 36, display: 'grid', placeItems: 'center', borderRadius: 8 }}><Icon name={a} size={19} /></span>
+              ))}
+            </div>
+          </>
+        ))
       const centered = device === 'ios' && !large
       const actions = (
         <div style={{ ...ROW, gap: 4, marginLeft: 'auto' }}>
@@ -444,13 +514,26 @@ export function El({ n, parent }: { n: UNode; parent: Dir }): ReactNode {
             )}
             {actions}
           </div>
-          {large && <div style={{ fontSize: 32, fontWeight: 700, letterSpacing: -0.6, padding: '0 4px 8px' }}>{label}</div>}
+          {large && <div style={{ fontSize: 32, fontWeight: 700, letterSpacing: -0.6, padding: '0 4px 8px', fontFamily: fontStack(t.heading) }}>{label}</div>}
           {n.a[1] && large && <div style={{ fontSize: 14, color: C.muted, padding: '0 4px 8px', marginTop: -6 }}>{n.a[1]}</div>}
         </>
       ))
     }
     case 'tabs': {
       const sel = num(n.p.sel, 0)
+      if (!phone)
+        return sp({ ...ROW, gap: 24, padding: wide ? '0 24px' : '0 16px', borderBottom: `1px solid ${C.border}`, flexShrink: 0, overflowX: 'auto', scrollbarWidth: 'none' }, 'row',
+          n.c.map((c, i) => {
+            if (c.t !== 'tab') return <El key={c.k} n={c} parent="row" />
+            const on = c.f.includes('on') || i === sel
+            return (
+              <div key={c.k} data-k={c.k} data-to={c.p.to} style={atomStyle(c, t, 'row', { ...ROW, gap: 8, height: 44, fontSize: 14, fontWeight: on ? 600 : 500, whiteSpace: 'nowrap', color: on ? C.text : C.muted, boxShadow: on ? `inset 0 -2px 0 ${C.primary}` : undefined })}>
+                {c.p.icon && <Icon name={c.p.icon} size={17} />}
+                {c.a[0]}
+                {c.p.badge && <span style={{ minWidth: 18, height: 18, borderRadius: 9, background: C.danger, color: '#fff', fontSize: 10.5, fontWeight: 700, display: 'grid', placeItems: 'center', padding: '0 5px' }}>{c.p.badge}</span>}
+              </div>
+            )
+          }))
       return sp({ ...ROW, alignItems: 'stretch', background: C.surface, borderTop: `1px solid ${C.border}`, padding: '6px 4px 2px', flexShrink: 0 }, 'row',
         n.c.map((c, i) => {
           const on = c.t === 'tab' ? (c.f.includes('on') || i === sel) : false
@@ -469,6 +552,18 @@ export function El({ n, parent }: { n: UNode; parent: Dir }): ReactNode {
     case 'tab':
       return sp({ ...COL, alignItems: 'center', gap: 3, fontSize: 11 }, 'col', <><Icon name={n.p.icon} size={24} />{label}</>)
     case 'sheet':
+      if (wide)
+        return sp({ ...COL, background: C.surface, width: Math.min(440, width * 0.9), height: '100%', padding: 24, gap: 14, boxShadow: '-12px 0 40px rgba(0,0,0,.18)', overflowY: 'auto', borderLeft: `1px solid ${C.border}` }, 'col', (
+          <>
+            {label && (
+              <div style={{ ...ROW, justifyContent: 'space-between' }}>
+                <span style={{ fontSize: 20, fontWeight: 700 }}>{label}</span>
+                <span style={{ color: C.muted, display: 'flex' }}><Icon name="x" size={20} /></span>
+              </div>
+            )}
+            <Kids n={n} dir="col" />
+          </>
+        ))
       return sp({ ...COL, background: C.surface, borderRadius: '26px 26px 0 0', padding: '10px 20px 28px', gap: 12, boxShadow: '0 -8px 30px rgba(0,0,0,.15)' }, 'col', (
         <>
           <span style={{ width: 38, height: 5, borderRadius: 9, background: C.border, alignSelf: 'center', marginBottom: 6 }} />
@@ -477,7 +572,7 @@ export function El({ n, parent }: { n: UNode; parent: Dir }): ReactNode {
         </>
       ))
     case 'dialog':
-      return sp({ ...COL, background: C.surface, borderRadius: 22, padding: 22, gap: 12, width: '82%', boxShadow: '0 20px 50px rgba(0,0,0,.3)' }, 'col', (
+      return sp({ ...COL, background: C.surface, borderRadius: phone ? 22 : Math.min(18, R + 4), padding: phone ? 22 : 24, gap: 12, width: phone ? '82%' : Math.min(width * 0.9, num(n.p.w, 480)), boxShadow: '0 20px 50px rgba(0,0,0,.3)' }, 'col', (
         <>
           {label && <span style={{ fontSize: 19, fontWeight: 700 }}>{label}</span>}
           {n.a[1] && <span style={{ fontSize: 15, color: C.muted, lineHeight: 1.4 }}>{n.a[1]}</span>}
@@ -502,24 +597,198 @@ export function El({ n, parent }: { n: UNode; parent: Dir }): ReactNode {
   }
 }
 
-export const DEVICES = {
-  ios: { w: 390, h: 844, status: 50, home: 30 },
-  android: { w: 412, h: 892, status: 36, home: 22 },
-}
+/** Phone viewports (kept for callers that only deal with phones). */
+export const DEVICES = PHONES
 
 const OVERLAY = new Set(['sheet', 'dialog', 'toast', 'fab'])
+/** Pinned around the scrolling body instead of flowing in it. */
+const PINNED = new Set(['bar', 'tabs', 'nav', 'sidebar', 'menubar', 'statusbar'])
+
+function Brand({ n, compact }: { n: UNode; compact?: boolean }) {
+  const { theme: t } = useContext(Ctx)
+  const C = t.colors
+  const label = n.a[0]
+  if (!label && !n.p.logo) return null
+  return (
+    <div style={{ ...ROW, gap: 10, fontWeight: 700, fontSize: 18, letterSpacing: -0.3, fontFamily: fontStack(t.heading), flexShrink: 0, whiteSpace: 'nowrap' }}>
+      {n.p.logo && (
+        <span style={{ width: 32, height: 32, borderRadius: Math.max(8, Math.min(12, t.radius - 2)), background: C.primary, color: C.onPrimary, display: 'grid', placeItems: 'center', flexShrink: 0 }}>
+          <Icon name={n.p.logo} size={18} />
+        </span>
+      )}
+      {!compact && label}
+    </div>
+  )
+}
+
+/** Top navigation for websites: brand, links, actions. Collapses to a menu button below 768px. */
+function Nav({ n }: { n: UNode }) {
+  const { theme: t, width } = useContext(Ctx)
+  const C = t.colors
+  const narrow = width < 768
+  const links = n.c.filter((c) => c.t === 'link')
+  const rest = n.c.filter((c) => c.t !== 'link')
+  const open = has(n, 'open')
+  const link = (c: UNode, vertical: boolean) => {
+    const r = responsive(c, width)
+    if (!r) return null
+    const on = has(r, 'on')
+    return (
+      <div key={c.k} data-k={c.k} data-to={r.p.to}
+        style={atomStyle(r, t, vertical ? 'col' : 'row', { fontSize: 15, fontWeight: on ? 600 : 500, color: on ? C.text : C.muted, whiteSpace: 'nowrap', padding: vertical ? '10px 0' : undefined })}>
+        {r.a.join(' ')}
+      </div>
+    )
+  }
+  const inner: CSSProperties = { ...ROW, gap: narrow ? 12 : 32, height: narrow ? 60 : 68, width: '100%', maxWidth: n.p.maxw ? num(n.p.maxw, 1200) : undefined, margin: '0 auto' }
+  const outer = atomStyle({ ...n, p: { ...n.p, maxw: '' } }, t, 'col', {
+    ...COL, padding: narrow ? '0 16px' : width < 1024 ? '0 24px' : '0 32px', background: C.bg, borderBottom: `1px solid ${C.border}`, flexShrink: 0, position: 'relative', zIndex: 5,
+  })
+  delete outer.maxWidth
+  return (
+    <div data-k={n.k} style={outer}>
+      <div style={inner}>
+        <Brand n={n} />
+        {!narrow && links.length > 0 && <div style={{ ...ROW, gap: 28 }}>{links.map((c) => link(c, false))}</div>}
+        <div style={{ ...ROW, gap: 10, marginLeft: 'auto' }}>
+          {!narrow && rest.map((c) => <El key={c.k} n={c} parent="row" />)}
+          {narrow && (n.c.length > 0) && (
+            <span style={{ width: 40, height: 40, display: 'grid', placeItems: 'center', borderRadius: 10, boxShadow: `inset 0 0 0 1px ${C.border}` }}>
+              <Icon name={open ? 'x' : 'menu'} size={20} />
+            </span>
+          )}
+        </div>
+      </div>
+      {narrow && open && (
+        <div style={{ ...COL, position: 'absolute', top: '100%', left: 0, right: 0, background: C.bg, borderBottom: `1px solid ${C.border}`, padding: '8px 16px 16px', gap: 4, boxShadow: '0 12px 24px rgba(0,0,0,.08)' }}>
+          {links.map((c) => link(c, true))}
+          {rest.length > 0 && <div style={{ ...COL, gap: 10, marginTop: 8 }}>{rest.map((c) => <El key={c.k} n={{ ...c, f: [...c.f, 'full'] }} parent="col" />)}</div>}
+        </div>
+      )}
+    </div>
+  )
+}
+
+/** Side navigation: full at 1024px+, an icon rail from 768px, hidden below (unless `open`). */
+function Sidebar({ n }: { n: UNode }) {
+  const { theme: t, width } = useContext(Ctx)
+  const C = t.colors
+  const open = has(n, 'open')
+  if (width < 768 && !open) return null
+  const rail = width >= 768 && width < 1024 && !has(n, 'full')
+  const w = rail ? 68 : num(n.p.w, 248)
+  const st = atomStyle({ ...n, p: { ...n.p, w: '' } }, t, 'row', {
+    ...COL, width: w, flexShrink: 0, alignSelf: 'stretch', background: C.surface, borderRight: `1px solid ${C.border}`,
+    padding: rail ? '16px 10px' : '18px 12px', gap: 2, overflowY: 'auto', scrollbarWidth: 'none',
+    ...(width < 768 ? { position: 'absolute', left: 0, top: 0, bottom: 0, zIndex: 20, boxShadow: '12px 0 40px rgba(0,0,0,.2)' } : {}),
+  })
+  const row = (c: UNode) => {
+    const r = responsive(c, width)
+    if (!r) return null
+    if (r.t === 'section') {
+      return (
+        <div key={c.k} data-k={c.k} style={{ ...COL, gap: 2, marginTop: 14 }}>
+          {!rail && r.a[0] && <span style={{ fontSize: 11.5, fontWeight: 600, color: C.muted, textTransform: 'uppercase', letterSpacing: '0.06em', padding: '0 12px 6px' }}>{r.a[0]}</span>}
+          {rail && <span style={{ height: 1, background: C.border, margin: '0 8px 8px' }} />}
+          {r.c.map(row)}
+        </div>
+      )
+    }
+    if (r.t === 'cap' && rail) return null
+    if (r.t !== 'item') return <El key={c.k} n={r} parent="col" />
+    const on = has(r, 'on')
+    const trail = r.p.trail
+    return (
+      <div key={c.k} data-k={c.k} data-to={r.p.to} title={rail ? r.a[0] : undefined}
+        style={atomStyle(r, t, 'col', {
+          ...ROW, gap: 12, height: 40, padding: rail ? 0 : '0 12px', justifyContent: rail ? 'center' : undefined, borderRadius: Math.max(6, Math.min(12, t.radius - 4)),
+          fontSize: 14, fontWeight: on ? 600 : 500, color: on ? C.primary : C.text, flexShrink: 0,
+          background: on ? `color-mix(in srgb, ${C.primary} 12%, transparent)` : undefined,
+        })}>
+        {r.p.icon && <Icon name={r.p.icon} size={19} />}
+        {!rail && <span style={{ flex: 1, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{r.a[0]}</span>}
+        {!rail && trail && trail !== 'chevron' && (
+          <span style={{ fontSize: 12, fontWeight: 600, padding: '1px 7px', borderRadius: 99, background: `color-mix(in srgb, ${C.muted} 16%, transparent)`, color: C.muted }}>{trail}</span>
+        )}
+        {!rail && trail === 'chevron' && <Icon name="chevron-right" size={16} c={C.muted} />}
+      </div>
+    )
+  }
+  return (
+    <div data-k={n.k} style={st}>
+      {(n.a[0] || n.p.logo) && (
+        <div style={{ padding: rail ? '0 0 14px' : '0 8px 14px', display: 'flex', justifyContent: rail ? 'center' : undefined }}>
+          <Brand n={n} compact={rail} />
+        </div>
+      )}
+      {n.c.map(row)}
+    </div>
+  )
+}
+
+/** Data table: `table "Name|Status|Amount"` with `tr "A|B|C"` rows. Scrolls sideways when narrow. */
+function Table({ n }: { n: UNode }) {
+  const { theme: t, width } = useContext(Ctx)
+  const C = t.colors
+  const head = (n.p.cols ?? n.a[0] ?? '').split('|').map((x) => x.trim()).filter(Boolean)
+  const rows = n.c.map((c) => responsive(c, width)).filter((c): c is UNode => !!c)
+  const cellsOf = (r: UNode) => (r.t === 'tr' && !r.c.length ? (r.a[0] ?? '').split('|').map((x) => x.trim()) : null)
+  const ncols = Math.max(head.length, ...rows.map((r) => cellsOf(r)?.length ?? r.c.length))
+  const align = (i: number) => (n.p.numeric?.split(',').map(Number).includes(i + 1) ? 'right' : 'left') as 'left' | 'right'
+  const pad = width < 768 ? '10px 12px' : '12px 16px'
+  return (
+    <div data-k={n.k} style={atomStyle(n, t, 'col', { alignSelf: 'stretch', overflowX: 'auto', borderRadius: t.radius, background: C.surface, boxShadow: `inset 0 0 0 1px ${C.border}`, flexShrink: 0, scrollbarWidth: 'thin' })}>
+      <table style={{ width: '100%', minWidth: ncols * num(n.p.colw, 130), borderCollapse: 'collapse', fontSize: 14 }}>
+        {head.length > 0 && (
+          <thead>
+            <tr>
+              {head.map((h, i) => (
+                <th key={i} style={{ textAlign: align(i), padding: pad, fontSize: 12.5, fontWeight: 600, color: C.muted, borderBottom: `1px solid ${C.border}`, whiteSpace: 'nowrap' }}>{h}</th>
+              ))}
+            </tr>
+          </thead>
+        )}
+        <tbody>
+          {rows.map((r, ri) => {
+            const cells = cellsOf(r)
+            const on = has(r, 'on')
+            return (
+              <tr key={r.k} data-k={r.k} data-to={r.p.to} style={{ background: on ? `color-mix(in srgb, ${C.primary} 7%, transparent)` : undefined, color: color(r.p.c, t) }}>
+                {cells
+                  ? cells.map((c, i) => (
+                      <td key={i} style={{ padding: pad, textAlign: align(i), borderTop: ri ? `1px solid ${C.border}` : undefined, whiteSpace: 'nowrap', fontWeight: i === 0 ? 500 : undefined }}>{c}</td>
+                    ))
+                  : r.t === 'tr'
+                    ? r.c.map((c, i) => (
+                        <td key={c.k} style={{ padding: pad, textAlign: align(i), borderTop: ri ? `1px solid ${C.border}` : undefined }}>
+                          <El n={c} parent="row" />
+                        </td>
+                      ))
+                    : (
+                        <td colSpan={ncols} style={{ padding: pad, borderTop: ri ? `1px solid ${C.border}` : undefined }}>
+                          <El n={r} parent="col" />
+                        </td>
+                      )}
+              </tr>
+            )
+          })}
+        </tbody>
+      </table>
+    </div>
+  )
+}
 
 function StatusBar({ device, fg }: { device: 'ios' | 'android'; fg: string }) {
   if (device === 'android')
     return (
-      <div style={{ ...ROW, height: DEVICES.android.status, padding: '0 18px', fontSize: 13, fontWeight: 500, color: fg, justifyContent: 'space-between', flexShrink: 0 }}>
+      <div style={{ ...ROW, height: PHONES.android.status, padding: '0 18px', fontSize: 13, fontWeight: 500, color: fg, justifyContent: 'space-between', flexShrink: 0 }}>
         <span>9:41</span>
         <span style={{ width: 12, height: 12, borderRadius: 99, background: '#000', position: 'absolute', left: '50%', marginLeft: -6 }} />
         <span style={{ ...ROW, gap: 4 }}><Lucide.Wifi size={15} /><Lucide.Signal size={15} /><Lucide.BatteryFull size={17} /></span>
       </div>
     )
   return (
-    <div style={{ ...ROW, height: DEVICES.ios.status, padding: '6px 30px 0 34px', fontSize: 16, fontWeight: 600, color: fg, justifyContent: 'space-between', flexShrink: 0, position: 'relative' }}>
+    <div style={{ ...ROW, height: PHONES.ios.status, padding: '6px 30px 0 34px', fontSize: 16, fontWeight: 600, color: fg, justifyContent: 'space-between', flexShrink: 0, position: 'relative' }}>
       <span>9:41</span>
       <span style={{ position: 'absolute', left: '50%', top: 11, width: 122, height: 35, marginLeft: -61, borderRadius: 20, background: '#000' }} />
       <span style={{ ...ROW, gap: 5 }}><Lucide.Signal size={16} strokeWidth={2.5} /><Lucide.Wifi size={16} strokeWidth={2.5} /><Lucide.BatteryFull size={22} strokeWidth={1.8} /></span>
@@ -527,60 +796,129 @@ function StatusBar({ device, fg }: { device: 'ios' | 'android'; fg: string }) {
   )
 }
 
-export function ScreenView({ doc, screen }: { doc: Doc; screen: Screen }) {
+export interface ViewProps {
+  doc: Doc
+  screen: Screen
+  /** Viewport for websites and desktop apps (phones are fixed). */
+  width?: number
+  height?: number
+  /** Grow to the page's full height instead of scrolling inside the viewport. */
+  full?: boolean
+}
+
+/** The viewport a screen renders at. */
+export function viewport(screen: Screen, width?: number, height?: number): { w: number; h: number } {
+  if (isPhone(screen.device)) return PHONES[screen.device as 'ios']
+  const d = defaultSize(screen.device)
+  return { w: width ?? d.w, h: height ?? d.h }
+}
+
+export function ScreenView({ doc, screen, width, height, full }: ViewProps) {
   const t = doc.theme
-  const dev = DEVICES[doc.device]
+  const device = screen.device
+  const { w: W, h: H } = viewport(screen, width, height)
   const sn = screen.node
-  const kids = sn.c
-  const bar = kids.find((k) => k.t === 'bar')
-  const tabs = kids.find((k) => k.t === 'tabs')
-  const overlays = kids.filter((k) => OVERLAY.has(k.t))
-  const body = kids.filter((k) => k !== bar && k !== tabs && !OVERLAY.has(k.t))
+  const kids = sn.c.map((k) => responsive(k, W)).filter((k): k is UNode => !!k)
+  const pick = (type: string) => kids.find((k) => k.t === type)
   const bg = color(sn.p.bg, t) ?? t.colors.bg
-  const topBg = bar && (bar.p.grad || bar.p.bg) ? undefined : sn.p.grad ? undefined : bg
+  const overlays = kids.filter((k) => OVERLAY.has(k.t))
   const hasDim = overlays.some((o) => o.t === 'sheet' || o.t === 'dialog')
-  return (
-    <Ctx.Provider value={{ theme: t, device: doc.device }}>
-      <div
-        className="uil-screen"
-        data-k={screen.name}
-        style={{
-          width: dev.w, height: dev.h, background: sn.p.grad ? undefined : bg, backgroundImage: sn.p.grad ? `linear-gradient(${sn.p.grad.split(',').map((c) => color(c.trim(), t)).join(',')})` : undefined,
-          color: t.colors.text, fontFamily: `'${t.font}', 'Inter Variable', -apple-system, 'Segoe UI', Roboto, sans-serif`,
-          display: 'flex', flexDirection: 'column', position: 'relative', overflow: 'hidden', fontSize: 15,
-          WebkitFontSmoothing: 'antialiased',
-        }}
-      >
-        <div style={{ ...COL, background: bar ? atomStyle(bar, t, 'col').background ?? topBg : topBg, color: bar ? atomStyle(bar, t, 'col').color : undefined, flexShrink: 0 }}>
-          <StatusBar device={doc.device} fg={(bar && atomStyle(bar, t, 'col').color as string) || t.colors.text} />
-          {bar && <El n={{ ...bar, p: { ...bar.p, bg: '', grad: '' } }} parent="col" />}
-        </div>
-        <div className="uil-body" style={{ ...COL, flex: 1, overflowY: 'auto', overflowX: 'hidden', scrollbarWidth: 'none', paddingBottom: tabs ? 0 : dev.home }}>
-          {body.map((c) => (
-            <El key={c.k} n={c} parent="col" />
-          ))}
-        </div>
-        {tabs && (
-          <div style={{ background: atomStyle(tabs, t, 'col').background ?? t.colors.surface, paddingBottom: dev.home - 8, flexShrink: 0 }}>
-            <El n={tabs} parent="col" />
+  const base: CSSProperties = {
+    width: W, background: sn.p.grad ? undefined : bg,
+    backgroundImage: sn.p.grad ? `linear-gradient(${sn.p.grad.split(',').map((c) => color(c.trim(), t)).join(',')})` : undefined,
+    color: t.colors.text, fontFamily: fontStack(t.font),
+    display: 'flex', flexDirection: 'column', position: 'relative', overflow: 'hidden', fontSize: 15,
+    WebkitFontSmoothing: 'antialiased',
+  }
+
+  if (isPhone(device)) {
+    const dev = PHONES[device as 'ios']
+    const bar = pick('bar') ?? pick('nav')
+    const tabs = pick('tabs')
+    const body = kids.filter((k) => k !== bar && k !== tabs && !OVERLAY.has(k.t))
+    const topBg = bar && (bar.p.grad || bar.p.bg) ? undefined : sn.p.grad ? undefined : bg
+    return (
+      <Ctx.Provider value={{ theme: t, device, width: W }}>
+        <div className="uil-screen" data-k={screen.name} data-device={device} style={{ ...base, height: dev.h }}>
+          <div style={{ ...COL, background: bar ? atomStyle(bar, t, 'col').background ?? topBg : topBg, color: bar ? atomStyle(bar, t, 'col').color : undefined, flexShrink: 0 }}>
+            <StatusBar device={device as 'ios'} fg={(bar && atomStyle(bar, t, 'col').color as string) || t.colors.text} />
+            {bar && <El n={{ ...bar, p: { ...bar.p, bg: '', grad: '' } }} parent="col" />}
           </div>
-        )}
-        {hasDim && <div style={{ position: 'absolute', inset: 0, background: 'rgba(0,0,0,.35)' }} />}
+          <div className="uil-body" style={{ ...COL, flex: 1, overflowY: 'auto', overflowX: 'hidden', scrollbarWidth: 'none', paddingBottom: tabs ? 0 : dev.home }}>
+            {body.map((c) => (
+              <El key={c.k} n={c} parent="col" />
+            ))}
+          </div>
+          {tabs && (
+            <div style={{ background: atomStyle(tabs, t, 'col').background ?? t.colors.surface, paddingBottom: dev.home - 8, flexShrink: 0 }}>
+              <El n={tabs} parent="col" />
+            </div>
+          )}
+          {hasDim && <div style={{ position: 'absolute', inset: 0, background: 'rgba(0,0,0,.35)' }} />}
+          {overlays.map((o) => (
+            <div
+              key={o.k}
+              style={{
+                position: 'absolute', display: 'flex', flexDirection: 'column',
+                ...(o.t === 'sheet' ? { left: 0, right: 0, bottom: 0 }
+                  : o.t === 'dialog' ? { inset: 0, alignItems: 'center', justifyContent: 'center' }
+                  : o.t === 'toast' ? { left: 16, right: 16, bottom: (tabs ? 96 : 0) + dev.home + 8 }
+                  : { right: 20, bottom: (tabs ? 88 : 0) + dev.home + 4 }),
+              }}
+            >
+              <El n={o} parent="col" />
+            </div>
+          ))}
+          <div style={{ position: 'absolute', bottom: 8, left: '50%', width: device === 'ios' ? 136 : 110, height: 5, marginLeft: device === 'ios' ? -68 : -55, borderRadius: 9, background: t.dark ? '#fff' : '#111', opacity: 0.85, pointerEvents: 'none' }} />
+        </div>
+      </Ctx.Provider>
+    )
+  }
+
+  // websites and desktop apps: [menubar] / [sidebar | nav, bar, tabs, body] / [statusbar]
+  const menubar = pick('menubar')
+  const sidebar = pick('sidebar')
+  const nav = pick('nav')
+  const bar = pick('bar')
+  const tabs = pick('tabs')
+  const statusbar = pick('statusbar')
+  const body = kids.filter((k) => !PINNED.has(k.t) && !OVERLAY.has(k.t))
+  const wide = W >= 768
+  const bottomInset = statusbar ? 26 : 0
+  return (
+    <Ctx.Provider value={{ theme: t, device, width: W }}>
+      <div className="uil-screen" data-k={screen.name} data-device={device}
+        style={{ ...base, height: full ? undefined : H, minHeight: full ? H : undefined, overflow: full ? 'visible' : 'hidden' }}>
+        {menubar && <El n={menubar} parent="col" />}
+        <div style={{ display: 'flex', flex: 1, minHeight: 0, position: 'relative' }}>
+          {sidebar && <El n={sidebar} parent="row" />}
+          <div style={{ ...COL, flex: 1, minWidth: 0, minHeight: 0 }}>
+            {nav && <El n={nav} parent="col" />}
+            {bar && <El n={bar} parent="col" />}
+            {tabs && <El n={tabs} parent="col" />}
+            <div className="uil-body" style={{ ...COL, flex: 1, overflowY: full ? 'visible' : 'auto', overflowX: 'hidden', scrollbarWidth: 'thin' }}>
+              {body.map((c) => (
+                <El key={c.k} n={c} parent="col" />
+              ))}
+            </div>
+          </div>
+        </div>
+        {statusbar && <El n={statusbar} parent="col" />}
+        {hasDim && <div style={{ position: 'absolute', inset: 0, background: 'rgba(0,0,0,.4)' }} />}
         {overlays.map((o) => (
           <div
             key={o.k}
             style={{
               position: 'absolute', display: 'flex', flexDirection: 'column',
-              ...(o.t === 'sheet' ? { left: 0, right: 0, bottom: 0 }
-                : o.t === 'dialog' ? { inset: 0, alignItems: 'center', justifyContent: 'center' }
-                : o.t === 'toast' ? { left: 16, right: 16, bottom: (tabs ? 96 : 0) + dev.home + 8 }
-                : { right: 20, bottom: (tabs ? 88 : 0) + dev.home + 4 }),
+              ...(o.t === 'sheet' ? (wide ? { top: 0, right: 0, bottom: 0 } : { left: 0, right: 0, bottom: 0 })
+                : o.t === 'dialog' ? { inset: 0, alignItems: 'center', justifyContent: 'center', padding: 16 }
+                : o.t === 'toast' ? (wide ? { right: 24, bottom: 24 + bottomInset, width: 360 } : { left: 16, right: 16, bottom: 16 + bottomInset })
+                : { right: 24, bottom: 24 + bottomInset }),
             }}
           >
             <El n={o} parent="col" />
           </div>
         ))}
-        <div style={{ position: 'absolute', bottom: 8, left: '50%', width: doc.device === 'ios' ? 136 : 110, height: 5, marginLeft: doc.device === 'ios' ? -68 : -55, borderRadius: 9, background: t.dark ? '#fff' : '#111', opacity: 0.85, pointerEvents: 'none' }} />
       </div>
     </Ctx.Provider>
   )

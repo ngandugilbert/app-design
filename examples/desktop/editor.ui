@@ -1,0 +1,35 @@
+screen Editor
+  menubar "File" "Edit" "View" "Format" "Window" "Help" sel=3
+  sidebar "Notebook" logo=notebook-pen
+    item "All notes" icon=file-text on to=Library
+    item "Favorites" icon=star
+    item "Shared with me" icon=users
+    section "Folders"
+      item "Work" icon=folder
+      item "Personal" icon=folder
+  bar "Q3 roadmap" "Work · edited 2 hours ago" back
+    seg "Write" "Preview" sel=0 w200
+    btn "Share" sm outline icon=share-2
+  row hf as
+    col f p24 lg:p40 g14 maxw=820
+      h1 s28 : Q3 roadmap
+      text s15 lh=1.65 c=muted : Our focus this quarter is speed: faster sync, faster search and a faster first run.
+      h3 : Goals
+      col g8
+        check "Ship offline mode" on
+        check "Search in under 100 ms"
+        check "New onboarding flow"
+      h3 : Timeline
+      table "Milestone|Owner|Date"
+        tr "Beta|Ann|Jul 14"
+        tr "Launch|Raj|Aug 30"
+    col w280 p16 g12 bg=surface bd hide lg:show
+      cap up b : Details
+      item "Folder" "Work" icon=folder
+      item "Tags" "planning, q3" icon=tag
+      item "Words" "1,204" icon=type
+      div
+      cap up b : Backlinks
+      text s13 : Weekly sync
+      text s13 : Hiring plan
+  statusbar "Saved" "1,204 words" "Ln 12, Col 4"

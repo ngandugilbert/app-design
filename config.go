@@ -2,6 +2,9 @@ package main
 
 import (
 	"encoding/json"
+
+	"app-design/internal/acp"
+	"maps"
 	"os"
 	"path/filepath"
 	"sync"
@@ -14,6 +17,11 @@ type AgentConfig struct {
 	Command string            `json:"command"`
 	Args    []string          `json:"args"`
 	Env     map[string]string `json:"env,omitempty"`
+	// Model is the preferred model id, applied to every new session ("" =
+	// the agent's default). Models caches what the agent offered last time,
+	// so the choice can be made before connecting.
+	Model  string          `json:"model,omitempty"`
+	Models []acp.ModelInfo `json:"models,omitempty"`
 }
 
 // Settings is persisted in the user config dir.
@@ -22,6 +30,18 @@ type Settings struct {
 	Recent      []string      `json:"recent"`
 	AutoApprove bool          `json:"autoApprove"`
 	LastAgent   string        `json:"lastAgent"`
+	// CloudDirs maps cloud project ids to their folders on this device.
+	CloudDirs map[string]string `json:"cloudDirs,omitempty"`
+	// MCP is the server that agents outside the app connect to.
+	MCP ExternalMCP `json:"mcp"`
+}
+
+// ExternalMCP keeps the external server's address and key stable across
+// restarts, so agent configs keep working.
+type ExternalMCP struct {
+	Enabled bool   `json:"enabled"`
+	Port    int    `json:"port,omitempty"`
+	Token   string `json:"token,omitempty"`
 }
 
 func defaultAgents() []AgentConfig {
@@ -63,7 +83,9 @@ func newSettingsStore() *settingsStore {
 func (st *settingsStore) get() Settings {
 	st.mu.Lock()
 	defer st.mu.Unlock()
-	return st.s
+	s := st.s
+	s.CloudDirs = maps.Clone(s.CloudDirs) // updated while callers hold the copy
+	return s
 }
 
 func (st *settingsStore) update(fn func(*Settings)) Settings {

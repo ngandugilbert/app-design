@@ -1,0 +1,46 @@
+screen Hero
+  col p20 g20
+    row jb ac
+      cap up b ls=1 c=primary : Summer issue
+      iconbtn icon=search bg=surface
+    stack h340
+      // fading diagonal stripes behind the photos
+      col abs top=24 left=-20 right=-20 h260 pattern=diagonal pc=accent/45 ps=14 fade=bottom:60 rot=-6
+      // tilted, slanted photo frames
+      img src=pic:lisbon w170 h230 clip=slant:10 rot=-7 abs top=40 left=0 sh3
+      img src=pic:coast w170 h230 clip=slant-r:10 rot=6 abs top=70 right=0 sh3
+      chip "New" on abs top=20 left=130 rot=-4
+    col g6
+      h1 lh=1.05 : Slow weekends by the sea
+      text c=muted : 12 coastal towns where the best plan is no plan.
+    row g10
+      btn "Start reading" f icon=book-open glow=primary
+      iconbtn icon=bookmark bd size=48
+
+screen Effects
+  bar "Effects" large
+  col p16 g16
+    grid cols=3 g10
+      each "slant" "wedge-b" "parallelogram" "circle" "hex" "arch" "diamond" "blob" "ticket"
+        col g6 ac
+          img src=pic:$it h80 w80 clip=$it
+          cap : $it
+    stack h150 clip r20
+      img src=pic:city h150
+      col abs bottom=12 left=12 right=12 p14 r16 bg=white/25 bblur=16 g2
+        text sb c=white : Frosted glass card
+        cap c=white/85 : bblur=16 over a photo
+    row g12
+      col f h80 r16 pattern=dots pc=primary/40 ps=10 center
+        cap b : dots
+      col f h80 r16 pattern=grid pc=border ps=14 center
+        cap b : grid
+      col f h80 r16 grad=primary,accent pattern=stripes pc=white/30 ps=10 center
+        cap b c=white : stripes
+    h2 tgrad=primary,accent : Gradient headline
+    row g12 ac
+      avatar src=face:5 size=56 ring=primary rw=3
+      avatar src=face:8 size=56 ml-24 ring=surface rw=3
+      avatar src=face:9 size=56 ml-24 ring=surface rw=3
+      cap : Overlapping avatars with rings
+    img src=pic:forest h120 r16 gray fade=right:50

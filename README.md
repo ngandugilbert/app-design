@@ -17,6 +17,21 @@ go test ./internal/...           # ACP protocol round-trip test (fake agent)
 Open any folder as a project. App Design writes `app.ui` (if no `.ui` files exist) and
 `.appdesign/` (language reference, `comments.json`, `chat.json`). Try `examples/fitness`.
 
+## Accounts and cloud sync
+
+Optional: everything works signed out. After signing in (Supabase email + password), **Save to
+cloud** on a project uploads it, and it then syncs automatically. On another computer it appears
+under **In your account**.
+
+- The local folder stays the working copy (agents edit real files). Offline changes upload later.
+- Synced: `.ui` files, `references/`, project skills, chat, comments, style and canvas layout.
+  Files over 10 MB stay local.
+- If a file changed on two devices, the local one is kept and the other is saved under
+  `.appdesign/conflicts/`.
+- Schema and row level security: `supabase/migrations/`. Sync engine: `internal/cloud`.
+  Point at another Supabase project with `APP_DESIGN_SUPABASE_URL` and `APP_DESIGN_SUPABASE_KEY`.
+- The session is stored in the user config folder, encrypted with DPAPI on Windows.
+
 ## Agents
 
 Configured in **Settings** (any ACP agent over stdio; runs with the project as cwd).
@@ -31,7 +46,16 @@ supports `sessionCapabilities.systemPrompt`, otherwise it's prepended to the fir
 Reads and in-project edits are auto-approved (toggle in Settings); everything else asks in chat.
 Writes outside the project folder are refused.
 
-## UIL — the design language
+## Outside agents (MCP)
+
+Agents that run outside App Design (Claude Code, Cursor, Claude Desktop, any MCP client) can link to a design and work on it. Turn it on in **Settings > Outside agents (MCP)**, then copy the setup for your agent from the same panel.
+
+- The server listens on `127.0.0.1` only and needs the key shown in Settings. The address and key stay the same across restarts; **New key** revokes old configs.
+- Tools: `get_design`, `list_designs`, `open_design`, `create_design`, `get_language`, `read_file`, `write_file`, `edit_file`, `delete_file`, `get_theme`, `list_comments`, `reply_comment`, plus the canvas tools (`view_screen`, `view_responsive`, `view_all_screens`, `view_design_system`, `list_screens`, `list_skills`, `get_skill`).
+- Edits show live on the canvas, can be undone like your own, and return the current lint issues.
+- Clients that only start servers as commands use the app itself as a bridge: `"App Design.exe" --mcp-bridge <url>` with `APP_DESIGN_MCP_TOKEN` set.
+
+## UIL: the design language
 
 Indentation-based, one element per line, no JSON:
 

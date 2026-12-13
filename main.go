@@ -2,6 +2,9 @@ package main
 
 import (
 	"embed"
+	"os"
+
+	"app-design/internal/mcpview"
 
 	"github.com/wailsapp/wails/v2"
 	"github.com/wailsapp/wails/v2/pkg/options"
@@ -12,6 +15,13 @@ import (
 var assets embed.FS
 
 func main() {
+	// Stdio MCP bridge mode, launched by agents: app-design --mcp-bridge <url>
+	if len(os.Args) >= 3 && os.Args[1] == "--mcp-bridge" {
+		if err := mcpview.RunBridge(os.Args[2], os.Getenv("APP_DESIGN_MCP_TOKEN"), os.Stdin, os.Stdout); err != nil {
+			os.Exit(1)
+		}
+		return
+	}
 	app := NewApp()
 	err := wails.Run(&options.App{
 		Title:     "App Design",

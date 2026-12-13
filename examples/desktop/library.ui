@@ -1,0 +1,32 @@
+screen Library
+  menubar "File" "Edit" "View" "Window" "Help"
+  sidebar "Notebook" logo=notebook-pen
+    item "All notes" icon=file-text on trail="128"
+    item "Favorites" icon=star trail="9"
+    item "Shared with me" icon=users
+    item "Trash" icon=trash-2
+    section "Folders"
+      item "Work" icon=folder trail="54"
+      item "Personal" icon=folder trail="31"
+      item "Reading" icon=folder trail="12"
+  bar "All notes" "128 notes" act=search
+    btn "Import" sm outline icon=upload
+    btn "New note" sm icon=plus to=Editor
+  col p20 g16
+    row g8 wrap
+      input "Filter notes" icon=search w240
+      chip "Recent" on
+      chip "Pinned" icon=pin
+      chip "Has tasks"
+    grid cols=auto:220 g12
+      each "Weekly sync|Agenda, decisions and owners|pic:sync" "Launch plan|Checklist for Friday|pic:launch" "Reading list|12 books for the summer|pic:books" "Trip to Lisbon|Flights, hotel, food spots|pic:lisbon"
+        card g6 p12 to=Editor
+          img src=$3 h110 r6
+          text s14 sb : $1
+          cap : $2
+    table "Name|Folder|Updated|Size" numeric=4
+      tr "Q3 roadmap|Work|2 hours ago|14 KB" on
+      tr "Hiring plan|Work|Yesterday|8 KB"
+      tr "Garden ideas|Personal|Mon|3 KB"
+      tr "Notes on Dune|Reading|Last week|21 KB"
+  statusbar "All changes saved" "128 notes" "Synced 1 min ago"

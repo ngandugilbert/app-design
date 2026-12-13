@@ -1,0 +1,35 @@
+screen Pricing
+  nav "Lumen" logo=sparkles maxw=1200
+    link "Product" to=Home
+    link "Pricing" on
+    link "Customers"
+    link "Docs"
+    btn "Sign in" ghost sm
+    btn "Get started" sm
+  page g32 py48 lg:py80
+    col g12 ac tc
+      h1 s32 md:s44 : Simple, fair pricing
+      text c=muted : Start free, upgrade when your team grows.
+      seg "Monthly" "Yearly (save 20%)" sel=1 w320
+    grid cols=1 md:cols=3 g16 as
+      each "Free|$0|For small teams getting started|outline" "Pro|$8|For growing teams that need more|" "Business|$16|Security and control at scale|outline"
+        card g12 p24
+          row jb
+            h3 : $1
+          row g4 ae
+            h1 : $2
+            cap : per user / month
+          text c=muted : $3
+          btn "Choose $1" full $4
+          div
+          col g8
+            check "Unlimited docs" on
+            check "Version history" on
+            check "Priority support" on
+    col maxw=760 mxa g8 wf
+      h2 tc : Questions
+      each "Can I cancel anytime?" "Do you offer discounts for nonprofits?" "Is my data secure?"
+        card
+          row jb
+            text md : $it
+            icon chevron-down c=muted

@@ -1,136 +1,191 @@
-import { BookOpen, Code2, FolderOpen, Hexagon, MessageSquarePlus, MousePointer2, Play, Plug, PlugZap, Plus, Settings as Gear, Trash2, X } from 'lucide-react'
+import { Bot, Copy, Plug, Plus, ScrollText, SlidersHorizontal, Trash2, X } from 'lucide-react'
 import { ReactNode, useEffect, useState } from 'react'
 import * as Go from '../../wailsjs/go/main/App'
-import { connectAgent, disconnectAgent, openProject, saveAgents, setAutoApprove } from '../state/actions'
-import { AgentConfig, store, Tool, useStore } from '../state/store'
+import { connectAgent, disconnectAgent, saveAgents, setAgentModel, setAutoApprove, setAutoFix } from '../state/actions'
+import { AgentConfig, store, useStore } from '../state/store'
+import { ExternalMCPSettings } from './ExternalMCP'
+import { SettingRow, Switch } from './SettingRow'
+import { Select } from './Select'
 
-export function TopBar() {
-  const project = useStore((s) => s.project)
-  const tool = useStore((s) => s.tool)
-  const codeOpen = useStore((s) => s.codeOpen)
-  const agent = useStore((s) => s.agent)
-  const settings = useStore((s) => s.settings)
-  const screens = useStore((s) => s.doc.screens.length)
-  const errors = useStore((s) => s.doc.errors.length)
-  const [pick, setPick] = useState(settings?.lastAgent || settings?.agents[0]?.id || '')
-  useEffect(() => {
-    if (!pick && settings) setPick(settings.lastAgent || settings.agents[0]?.id || '')
-  }, [settings, pick])
-
-  const tools: { id: Tool; icon: ReactNode; label: string; key: string }[] = [
-    { id: 'select', icon: <MousePointer2 size={15} />, label: 'Select', key: 'V' },
-    { id: 'comment', icon: <MessageSquarePlus size={15} />, label: 'Comment', key: 'C' },
-    { id: 'play', icon: <Play size={15} />, label: 'Prototype', key: 'P' },
-  ]
-  const busyConnecting = agent.state === 'connecting'
-  const live = agent.state === 'connected' || agent.state === 'auth' || busyConnecting
-
-  return (
-    <div className="topbar">
-      <div className="brand"><Hexagon size={18} /> </div>
-      <button className="proj" onClick={() => openProject()} title="Open another project">
-        <FolderOpen size={14} /> {project?.name}
-      </button>
-      <span className="muted small">{screens} screen{screens === 1 ? '' : 's'}{errors ? ` · ${errors} issue${errors === 1 ? '' : 's'}` : ''}</span>
-      <div className="tools">
-        {tools.map((t) => (
-          <button key={t.id} className={tool === t.id ? 'on' : ''} onClick={() => store.set({ tool: t.id, draft: null })} title={`${t.label} (${t.key})`}>
-            {t.icon}
-          </button>
-        ))}
-      </div>
-      <span style={{ flex: 1 }} />
-      <button className={`icon-btn ${codeOpen ? 'on' : ''}`} title="Code (UIL source)" onClick={() => store.set({ codeOpen: !codeOpen })}><Code2 size={16} /></button>
-      <button className="icon-btn" title="Language reference" onClick={() => store.set({ showHelp: true })}><BookOpen size={16} /></button>
-      <div className="agent-box">
-        <span className={`status-dot ${agent.state}`} title={agent.message ?? agent.state} />
-        {live ? (
-          <>
-            <span className="agent-name">{agent.name}{busyConnecting ? ' · connecting…' : agent.state === 'auth' ? ' · sign in' : ''}</span>
-            <button className="icon-btn" title="Disconnect" onClick={disconnectAgent}><PlugZap size={15} /></button>
-          </>
-        ) : (
-          <>
-            <select value={pick} onChange={(e) => setPick(e.target.value)}>
-              {settings?.agents.map((a) => (
-                <option key={a.id} value={a.id}>{a.name}</option>
-              ))}
-            </select>
-            <button className="btn primary sm" disabled={!pick} onClick={() => connectAgent(pick)}><Plug size={13} /> Connect</button>
-          </>
-        )}
-      </div>
-      <button className="icon-btn" title="Settings" onClick={() => store.set({ showSettings: true })}><Gear size={16} /></button>
-    </div>
-  )
-}
-
-export function Welcome() {
-  const [recent, setRecent] = useState<string[]>([])
-  useEffect(() => {
-    Go.RecentProjects().then((r) => setRecent(r ?? []))
-  }, [])
-  return (
-    <div className="welcome">
-      <div className="welcome-card">
-        <div className="welcome-logo"><Hexagon size={34} /></div>
-        <h1>App Design</h1>
-        <p>Design mobile apps with your own local AI agents. Agents write compact <code>.ui</code> files; you watch screens render live and steer with comments.</p>
-        <button className="btn primary lg" onClick={() => openProject()}><FolderOpen size={16} /> Open or create a project folder</button>
-        {recent.length > 0 && (
-          <div className="recent">
-            <div className="muted small">Recent</div>
-            {recent.map((r) => (
-              <button key={r} onClick={() => openProject(r)}>
-                <b>{r.split(/[\\/]/).pop()}</b>
-                <span>{r}</span>
-              </button>
-            ))}
-          </div>
-        )}
-      </div>
-    </div>
-  )
-}
+type Section = 'general' | 'agents' | 'outside' | 'log'
+const SECTIONS: { id: Section; label: string; icon: ReactNode; title: string; desc: string }[] = [
+  { id: 'general', label: 'General', icon: <SlidersHorizontal size={15} />, title: 'General', desc: 'How the agent works on your designs.' },
+  { id: 'agents', label: 'Agents', icon: <Bot size={15} />, title: 'Agents', desc: 'Agents that speak the Agent Client Protocol over stdio. Each command runs in the project folder.' },
+  { id: 'outside', label: 'Outside agents', icon: <Plug size={15} />, title: 'Outside agents', desc: 'Let agents running elsewhere on this computer link to a design over MCP.' },
+  { id: 'log', label: 'Agent log', icon: <ScrollText size={15} />, title: 'Agent log', desc: 'Raw output from the connected agent, for troubleshooting.' },
+]
 
 export function SettingsModal() {
   const settings = useStore((s) => s.settings)
-  const logs = useStore((s) => s.logs)
-  const [agents, setAgents] = useState<AgentConfig[]>(settings?.agents ?? [])
-  const update = (i: number, patch: Partial<AgentConfig>) => setAgents(agents.map((a, j) => (j === i ? { ...a, ...patch } : a)))
+  const open = useStore((s) => s.showSettings)
+  const [section, setSection] = useState<Section>(typeof open === 'string' ? open : 'general')
   const close = () => store.set({ showSettings: false })
+  const sec = SECTIONS.find((x) => x.id === section)!
   return (
     <div className="modal-bg" onClick={close}>
-      <div className="modal" onClick={(e) => e.stopPropagation()}>
-        <div className="modal-head">
-          <h2>Settings</h2>
-          <button className="icon-btn" onClick={close}><X size={16} /></button>
-        </div>
-        <h3>Agents (ACP)</h3>
-        <p className="muted small">Any agent that speaks the Agent Client Protocol over stdio works. The command runs in the project folder.</p>
-        <div className="agents-table">
-          {agents.map((a, i) => (
-            <div key={i} className="agent-row">
-              <input value={a.name} placeholder="Name" onChange={(e) => update(i, { name: e.target.value, id: a.id || e.target.value.toLowerCase().replace(/\W+/g, '-') })} />
-              <input value={a.command} placeholder="command" onChange={(e) => update(i, { command: e.target.value })} />
-              <input className="grow" value={a.args.join(' ')} placeholder="args" onChange={(e) => update(i, { args: e.target.value.split(' ').filter(Boolean) })} />
-              <button className="icon-btn" onClick={() => setAgents(agents.filter((_, j) => j !== i))}><Trash2 size={14} /></button>
-            </div>
+      <div className="modal settings-modal" onClick={(e) => e.stopPropagation()}>
+        <nav className="set-nav">
+          <div className="set-nav-title">Settings</div>
+          {SECTIONS.map((x) => (
+            <button key={x.id} className={`set-nav-item ${section === x.id ? 'on' : ''}`} onClick={() => setSection(x.id)}>
+              {x.icon} {x.label}
+            </button>
           ))}
+        </nav>
+        <div className="set-main">
+          <div className="set-head">
+            <div>
+              <h2>{sec.title}</h2>
+              <p>{sec.desc}</p>
+            </div>
+            <button className="icon-btn" onClick={close} title="Close (Esc)"><X size={16} /></button>
+          </div>
+          <div className="set-body">
+            {section === 'general' && <GeneralSettings autoApprove={!!settings?.autoApprove} />}
+            {section === 'agents' && (
+              <>
+                <AgentConnection />
+                <div className="set-group-title">Installed agents</div>
+                <AgentSettings initial={settings?.agents ?? []} />
+              </>
+            )}
+            {section === 'outside' && <ExternalMCPSettings />}
+            {section === 'log' && <LogSettings />}
+          </div>
         </div>
-        <div className="row-gap">
-          <button className="btn ghost sm" onClick={() => setAgents([...agents, { id: `agent-${agents.length + 1}`, name: 'Custom agent', command: '', args: [] }])}><Plus size={13} /> Add agent</button>
-          <span style={{ flex: 1 }} />
-          <button className="btn primary sm" onClick={() => saveAgents(agents)}>Save agents</button>
-        </div>
-        <h3>Permissions</h3>
-        <label className="chk">
-          <input type="checkbox" checked={!!settings?.autoApprove} onChange={(e) => setAutoApprove(e.target.checked)} />
-          Auto-approve reads and edits inside the project folder (other tool calls still ask)
-        </label>
-        <h3>Agent log</h3>
-        <pre className="logs">{logs.slice(-120).join('\n') || 'No output yet.'}</pre>
       </div>
+    </div>
+  )
+}
+
+function GeneralSettings({ autoApprove }: { autoApprove: boolean }) {
+  const autoFix = useStore((s) => s.autoFix)
+  const skills = useStore((s) => s.skills)
+  return (
+    <>
+      <div className="set-group-title">Agent</div>
+      <div className="set-group">
+        <SettingRow title="Auto-approve project edits" desc="Reads and edits inside the project folder run without asking. Anything else still asks." onClick={() => setAutoApprove(!autoApprove)}>
+          <Switch on={autoApprove} />
+        </SettingRow>
+        <SettingRow title="Auto-fix issues" desc="When a turn leaves new errors or warnings, send them back to the agent to fix, up to 3 rounds." onClick={() => setAutoFix(!autoFix)}>
+          <Switch on={autoFix} />
+        </SettingRow>
+      </div>
+      <div className="set-group-title">Design</div>
+      <div className="set-group">
+        <SettingRow title="Skills" desc={`Focused design guides the agent loads when a task needs them. ${skills.filter((s) => s.enabled).length} of ${skills.length} enabled.`}>
+          <button className="btn ghost sm" onClick={() => store.set({ showSettings: false, showSkills: '' })}>Manage</button>
+        </SettingRow>
+        <SettingRow title="Language reference" desc="The UIL syntax your agent designs with.">
+          <button className="btn ghost sm" onClick={() => store.set({ showSettings: false, showHelp: true })}>Open</button>
+        </SettingRow>
+      </div>
+    </>
+  )
+}
+
+const STATE_TEXT: Record<string, string> = { connected: 'Connected', connecting: 'Connecting…', auth: 'Waiting for you to sign in', error: 'Disconnected', idle: 'Not connected' }
+
+/** The agent this project talks to, and the model it uses. */
+function AgentConnection() {
+  const agent = useStore((s) => s.agent)
+  const settings = useStore((s) => s.settings)
+  const project = useStore((s) => s.project)
+  const live = agent.state === 'connected' || agent.state === 'auth' || agent.state === 'connecting'
+  const [pick, setPick] = useState(agent.agentId || settings?.lastAgent || settings?.agents[0]?.id || '')
+  const id = live ? agent.agentId ?? pick : pick
+  const cfg = settings?.agents.find((a) => a.id === id)
+  const liveModels = live && agent.agentId === id && agent.models?.length ? agent.models : null
+  const models = liveModels ?? cfg?.models ?? []
+  const inUse = liveModels ? models.find((m) => m.id === agent.model)?.name : undefined
+  const status = agent.state === 'error' && agent.message ? agent.message : !project && !live ? 'Open a project to connect.' : (STATE_TEXT[agent.state] ?? '')
+  const modelDesc = !cfg
+    ? ''
+    : !models.length
+      ? `Connect ${cfg.name} once to see the models it offers.`
+      : inUse
+        ? `Used for every new conversation. Now using ${inUse}.`
+        : 'Used for every new conversation.'
+  return (
+    <>
+      <div className="set-group-title">This project</div>
+      <div className="set-group">
+        <SettingRow title="Agent" desc={status}>
+          {live ? (
+            <span className="set-value">{agent.name}</span>
+          ) : (
+            <Select variant="ghost" value={pick} onChange={setPick} align="end" options={(settings?.agents ?? []).map((a) => ({ value: a.id, label: a.name, hint: [a.command, ...(a.args ?? [])].join(' ') }))} />
+          )}
+          {live ? (
+            <button className="btn ghost sm" onClick={disconnectAgent}>Disconnect</button>
+          ) : (
+            <button className="btn primary sm" disabled={!pick || !project} onClick={() => connectAgent(pick)}>Connect</button>
+          )}
+        </SettingRow>
+        <SettingRow title="Model" desc={modelDesc}>
+          <Select
+            variant="ghost"
+            align="end"
+            value={cfg?.model ?? ''}
+            disabled={!cfg || !models.length}
+            onChange={(v) => cfg && setAgentModel(cfg.id, v)}
+            options={[{ value: '', label: 'Agent default' }, ...models.map((m) => ({ value: m.id, label: m.name, hint: m.description }))]}
+          />
+        </SettingRow>
+      </div>
+    </>
+  )
+}
+
+function AgentSettings({ initial }: { initial: AgentConfig[] }) {
+  const [agents, setAgents] = useState<AgentConfig[]>(initial)
+  const dirty = JSON.stringify(agents) !== JSON.stringify(initial)
+  const update = (i: number, patch: Partial<AgentConfig>) => setAgents(agents.map((a, j) => (j === i ? { ...a, ...patch } : a)))
+  return (
+    <>
+      <div className="set-group agent-list">
+        <div className="agent-cols">
+          <span>Name</span>
+          <span>Command</span>
+          <span>Arguments</span>
+          <span />
+        </div>
+        {agents.map((a, i) => (
+          <div key={i} className="agent-line">
+            <input value={a.name} placeholder="Name" onChange={(e) => update(i, { name: e.target.value, id: a.id || e.target.value.toLowerCase().replace(/\W+/g, '-') })} />
+            <input className="mono" value={a.command} placeholder="command" onChange={(e) => update(i, { command: e.target.value })} />
+            <input className="mono" value={a.args.join(' ')} placeholder="arguments" onChange={(e) => update(i, { args: e.target.value.split(' ').filter(Boolean) })} />
+            <button className="icon-btn" title={`Remove ${a.name || 'agent'}`} onClick={() => setAgents(agents.filter((_, j) => j !== i))}><Trash2 size={14} /></button>
+          </div>
+        ))}
+        <button className="agent-add" onClick={() => setAgents([...agents, { id: `agent-${agents.length + 1}`, name: 'Custom agent', command: '', args: [] }])}>
+          <Plus size={14} /> Add agent
+        </button>
+      </div>
+      <div className={`set-save ${dirty ? 'show' : ''}`}>
+        <span>Unsaved changes</span>
+        <span style={{ flex: 1 }} />
+        <button className="btn ghost sm" onClick={() => setAgents(initial)}>Discard</button>
+        <button className="btn primary sm" onClick={() => saveAgents(agents)}>Save</button>
+      </div>
+    </>
+  )
+}
+
+function LogSettings() {
+  const logs = useStore((s) => s.logs)
+  const text = logs.slice(-300).join('\n')
+  return (
+    <div className="set-log">
+      <div className="set-log-bar">
+        <span>{logs.length ? `${logs.length} lines` : 'No output yet'}</span>
+        <span style={{ flex: 1 }} />
+        {logs.length > 0 && (
+          <button className="btn ghost sm" onClick={() => navigator.clipboard.writeText(text)}><Copy size={13} /> Copy</button>
+        )}
+      </div>
+      <pre className="logs">{text || 'Connect an agent and its output appears here.'}</pre>
     </div>
   )
 }

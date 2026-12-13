@@ -6,6 +6,12 @@
   "frontend:build": "npm run build",
   "frontend:dev:watcher": "npm run dev",
   "frontend:dev:serverUrl": "auto",
+  "info": {
+    "companyName": "ngandugilbert",
+    "productName": "App Design",
+    "productVersion": "1.0.0",
+    "copyright": "Copyright (c) 2026 ngandugilbert"
+  },
   "author": {
     "name": "ngandugilbert",
     "email": "ngandugilbert18@gmail.com"

@@ -23,11 +23,16 @@ export interface ParseError {
   file: string
   line: number
   msg: string
+  /** 'error' breaks rendering or meaning; 'warning' renders but is likely wrong. Default error. */
+  level?: 'error' | 'warning'
+  /** Source text of the offending line (filled in by buildDoc). */
+  src?: string
 }
 
 const isSpace = (c: string) => c === ' ' || c === '\t'
 
-export function tokenize(src: string): Tok[] {
+/** Tokenizes one line. Problems (e.g. an unclosed string) are pushed to `problems`. */
+export function tokenize(src: string, problems?: string[]): Tok[] {
   const out: Tok[] = []
   let i = 0
   const n = src.length
@@ -44,6 +49,7 @@ export function tokenize(src: string): Tok[] {
       }
       s += src[i++]
     }
+    if (i >= n) problems?.push('unclosed string: missing closing "')
     i++ // closing quote
     return s
   }
@@ -118,7 +124,9 @@ export function parseFile(file: string, text: string, errors: ParseError[]): Raw
     const trimmed = line.trim()
     if (!trimmed || trimmed.startsWith('//')) return
     const indent = indentOf(line)
-    const toks = tokenize(trimmed)
+    const problems: string[] = []
+    const toks = tokenize(trimmed, problems)
+    for (const msg of problems) errors.push({ file, line: idx + 1, msg })
     if (!toks.length) return
     const node: RawNode = { type: '', args: [], flags: [], props: {}, children: [], file, line: idx + 1, raw: trimmed }
     const first = toks[0]

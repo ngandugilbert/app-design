@@ -1,11 +1,12 @@
 export interface Theme {
   colors: Record<string, string>
   font: string
+  heading: string // font for h1–h3 and large titles (defaults to font)
   radius: number
   dark: boolean
 }
 
-const LIGHT: Record<string, string> = {
+export const LIGHT: Record<string, string> = {
   primary: '#5B5BF0',
   secondary: '#64748B',
   accent: '#FF7A59',
@@ -21,7 +22,7 @@ const LIGHT: Record<string, string> = {
   onPrimary: '#FFFFFF',
 }
 
-const DARK: Partial<Record<string, string>> = {
+export const DARK: Record<string, string> = {
   bg: '#0C0C10',
   surface: '#18181F',
   text: '#F4F4F6',
@@ -29,18 +30,41 @@ const DARK: Partial<Record<string, string>> = {
   border: '#2A2B35',
 }
 
+/** Theme keys that are settings, not colors. */
+export const THEME_SETTINGS = new Set(['font', 'heading', 'radius', 'dark'])
+
 export function buildTheme(lines: { key: string; value: string }[]): Theme {
   const dark = lines.some((l) => l.key === 'dark' && l.value !== 'false')
-  const colors: Record<string, string> = { ...LIGHT, ...(dark ? (DARK as Record<string, string>) : {}) }
+  const colors: Record<string, string> = { ...LIGHT, ...(dark ? DARK : {}) }
   let font = 'Inter'
+  let heading = ''
   let radius = 14
   for (const { key, value } of lines) {
     if (key === 'dark') continue
     if (key === 'font') font = value || font
+    else if (key === 'heading') heading = value
     else if (key === 'radius') radius = parseFloat(value) || radius
     else if (value) colors[key] = value
   }
-  return { colors, font, radius, dark }
+  ensureFont(font)
+  if (heading) ensureFont(heading)
+  return { colors, font, heading: heading || font, radius, dark }
+}
+
+export const fontStack = (f: string) => `'${f}', 'Inter Variable', -apple-system, 'Segoe UI', Roboto, sans-serif`
+
+const BUNDLED = new Set(['inter', 'inter variable', 'system-ui', 'sans-serif', 'serif', 'monospace', 'segoe ui', 'roboto'])
+const loaded = new Set<string>()
+
+/** Loads a Google Font by family name (once). Bundled/system fonts are skipped. */
+export function ensureFont(name: string) {
+  const key = name.trim().toLowerCase()
+  if (!key || BUNDLED.has(key) || loaded.has(key) || typeof document === 'undefined') return
+  loaded.add(key)
+  const link = document.createElement('link')
+  link.rel = 'stylesheet'
+  link.href = `https://fonts.googleapis.com/css2?family=${encodeURIComponent(name.trim()).replace(/%20/g, '+')}:wght@300;400;500;600;700;800&display=swap`
+  document.head.appendChild(link)
 }
 
 /** Resolve a UIL color: token, token/alpha, hex, or CSS color. */

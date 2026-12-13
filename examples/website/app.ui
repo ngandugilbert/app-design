@@ -1,0 +1,13 @@
+app "Lumen" device=web
+theme
+  primary #4F46E5
+  accent #06B6D4
+  font Inter
+  heading Plus Jakarta Sans
+  radius 12
+
+def Feature title body icon
+  card g10 p20
+    icon $icon c=primary size=26
+    h3 : $title
+    text c=muted : $body

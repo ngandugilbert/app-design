@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"app-design/internal/lang"
+	"app-design/internal/skills"
 
 	"github.com/wailsapp/wails/v2/pkg/runtime"
 )
@@ -21,6 +22,8 @@ type ProjectInfo struct {
 	Dir   string            `json:"dir"`
 	Name  string            `json:"name"`
 	Files map[string]string `json:"files"`
+	// Created is true when the folder had no design files and was initialised.
+	Created bool `json:"created"`
 }
 
 // FilesChanged is emitted as "files:changed".
@@ -94,8 +97,10 @@ func (a *App) OpenProject(dir string) (*ProjectInfo, error) {
 		return nil, err
 	}
 	_ = os.WriteFile(filepath.Join(dir, metaDir, "LANGUAGE.md"), []byte(lang.Spec), 0o644)
+	skills.Store{Dir: dir}.MaterializeBuiltins()
 	stats := scanDesignFiles(dir)
-	if len(stats) == 0 {
+	created := len(stats) == 0
+	if created {
 		if err := os.WriteFile(filepath.Join(dir, "app.ui"), []byte(lang.Starter), 0o644); err != nil {
 			return nil, err
 		}
@@ -110,6 +115,7 @@ func (a *App) OpenProject(dir string) (*ProjectInfo, error) {
 
 	a.DisconnectAgent()
 	a.closeProject()
+	a.rememberCloudDir(dir)
 	p := &project{dir: dir, stats: stats, stop: make(chan struct{})}
 	a.pmu.Lock()
 	a.proj = p
@@ -125,8 +131,15 @@ func (a *App) OpenProject(dir string) (*ProjectInfo, error) {
 		}
 		s.Recent = rec
 	})
-	runtime.WindowSetTitle(a.ctx, filepath.Base(dir)+" — App Design")
-	return &ProjectInfo{Dir: dir, Name: filepath.Base(dir), Files: files}, nil
+	runtime.WindowSetTitle(a.ctx, filepath.Base(dir)+" | App Design")
+	return &ProjectInfo{Dir: dir, Name: filepath.Base(dir), Files: files, Created: created}, nil
+}
+
+// CloseProject leaves the open project and returns to the start page.
+func (a *App) CloseProject() {
+	a.DisconnectAgent()
+	a.closeProject()
+	runtime.WindowSetTitle(a.ctx, "App Design")
 }
 
 func (a *App) closeProject() {

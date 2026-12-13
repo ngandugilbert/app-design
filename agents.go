@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"sync"
@@ -13,7 +14,6 @@ import (
 	"time"
 
 	"app-design/internal/acp"
-	"app-design/internal/lang"
 
 	"github.com/wailsapp/wails/v2/pkg/runtime"
 )
@@ -26,6 +26,9 @@ type AgentStatus struct {
 	Message     string           `json:"message,omitempty"`
 	AuthMethods []acp.AuthMethod `json:"authMethods,omitempty"`
 	Images      bool             `json:"images"`
+	// Model in use and the models the agent offers (empty if it reports none).
+	Model  string          `json:"model,omitempty"`
+	Models []acp.ModelInfo `json:"models,omitempty"`
 }
 
 // PermissionRequest is emitted as "agent:permission".
@@ -67,7 +70,20 @@ type callbacks struct {
 	sess *agentSession
 }
 
-func (c callbacks) OnUpdate(_ string, update json.RawMessage) {
+// current reports whether these callbacks belong to the live agent session.
+// Stale processes or sessions (e.g. after reconnect or "New chat") are ignored
+// so their output never mixes into the visible conversation.
+func (c callbacks) current(sessionID string) bool {
+	if c.a.session() != c.sess {
+		return false
+	}
+	return sessionID == "" || c.sess.agent == nil || c.sess.agent.SessionID == "" || sessionID == c.sess.agent.SessionID
+}
+
+func (c callbacks) OnUpdate(sessionID string, update json.RawMessage) {
+	if !c.current(sessionID) {
+		return
+	}
 	runtime.EventsEmit(c.a.ctx, "agent:update", update)
 }
 
@@ -100,6 +116,9 @@ func (c callbacks) OnWriteFile(path, content string) error {
 }
 
 func (c callbacks) OnPermission(ctx context.Context, req acp.RequestPermissionRequest) acp.PermissionOutcome {
+	if !c.current(req.SessionID) {
+		return acp.PermissionOutcome{Outcome: "cancelled"}
+	}
 	if c.a.settings.get().AutoApprove && c.a.safeToolCall(req.ToolCall) {
 		for _, kind := range []string{"allow_once", "allow_always"} {
 			for _, o := range req.Options {
@@ -215,8 +234,12 @@ func (a *App) ConnectAgent(id string) error {
 	sess := &agentSession{cfg: *cfg, dir: p.dir}
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Minute)
 	defer cancel()
+	refreshPath()
 	ag, err := acp.Start(ctx, cfg.Command, cfg.Args, cfg.Env, p.dir, callbacks{a: a, sess: sess})
 	if err != nil {
+		if errors.Is(err, exec.ErrNotFound) {
+			err = notInstalled(cfg.Command)
+		}
 		a.setStatus(AgentStatus{State: "error", AgentID: id, Name: cfg.Name, Message: err.Error()})
 		return err
 	}
@@ -242,7 +265,10 @@ func (a *App) ConnectAgent(id string) error {
 func (a *App) openSession(sess *agentSession) error {
 	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Minute)
 	defer cancel()
-	err := sess.agent.NewSession(ctx, sess.dir, lang.Spec)
+	err := sess.agent.NewSession(ctx, sess.dir, a.instructions(), a.mcpServersFor(sess.agent))
+	if sess.agent.MCPRejected != nil {
+		runtime.EventsEmit(a.ctx, "agent:log", "agent rejected the app-design MCP server (visual tools unavailable): "+sess.agent.MCPRejected.Error())
+	}
 	name := sess.cfg.Name
 	if ag := sess.agent.Init.AgentInfo; ag != nil && ag.Title != "" {
 		name = ag.Title
@@ -256,8 +282,64 @@ func (a *App) openSession(sess *agentSession) error {
 		return err
 	}
 	sess.primed = sess.agent.SystemPromptApplied
-	a.setStatus(AgentStatus{State: "connected", AgentID: sess.cfg.ID, Name: name, Images: sess.agent.Init.SupportsImages()})
+	a.applyModel(sess)
+	a.setStatus(a.connectedStatus(sess, name))
 	return nil
+}
+
+func (a *App) connectedStatus(sess *agentSession, name string) AgentStatus {
+	return AgentStatus{State: "connected", AgentID: sess.cfg.ID, Name: name, Images: sess.agent.Init.SupportsImages(), Model: sess.agent.CurrentModel, Models: sess.agent.Models}
+}
+
+// applyModel remembers the models the agent offers and switches the new
+// session to the user's preferred one.
+func (a *App) applyModel(sess *agentSession) {
+	ag := sess.agent
+	var want string
+	a.settings.update(func(s *Settings) {
+		for i := range s.Agents {
+			if s.Agents[i].ID == sess.cfg.ID {
+				if len(ag.Models) > 0 {
+					s.Agents[i].Models = ag.Models
+				}
+				want = s.Agents[i].Model
+			}
+		}
+	})
+	if want == "" || want == ag.CurrentModel || len(ag.Models) == 0 {
+		return
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	if err := ag.SetModel(ctx, want); err != nil {
+		runtime.EventsEmit(a.ctx, "agent:log", "could not switch to the preferred model: "+err.Error())
+	}
+}
+
+// SetAgentModel saves an agent's preferred model ("" = its default) and
+// switches the live session to it when that agent is connected.
+func (a *App) SetAgentModel(agentID, model string) (Settings, error) {
+	s := a.settings.update(func(s *Settings) {
+		for i := range s.Agents {
+			if s.Agents[i].ID == agentID {
+				s.Agents[i].Model = model
+			}
+		}
+	})
+	sess := a.session()
+	if sess == nil || sess.cfg.ID != agentID || model == "" {
+		return s, nil
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	if err := sess.agent.SetModel(ctx, model); err != nil {
+		return s, err
+	}
+	a.agents.mu.Lock()
+	name := a.agents.status.Name
+	a.agents.mu.Unlock()
+	a.setStatus(a.connectedStatus(sess, name))
+	return s, nil
 }
 
 // Authenticate runs an agent-advertised auth method, then retries the session.
@@ -320,11 +402,11 @@ func (a *App) SendPrompt(in PromptInput) error {
 		return errors.New("connect an agent first")
 	}
 	if !sess.turnMu.TryLock() {
-		return errors.New("the agent is still working — wait or press stop")
+		return errors.New("the agent is still working. Wait or press stop")
 	}
 	var blocks []acp.ContentBlock
 	if !sess.primed {
-		blocks = append(blocks, acp.ContentBlock{Type: "text", Text: "<app-design-instructions>\n" + lang.Spec + "\n</app-design-instructions>"})
+		blocks = append(blocks, acp.ContentBlock{Type: "text", Text: "<app-design-instructions>\n" + a.instructions() + "\n</app-design-instructions>"})
 		sess.primed = true
 	}
 	blocks = append(blocks, acp.ContentBlock{Type: "text", Text: in.Text})
@@ -405,4 +487,13 @@ func (a *App) ResolvePermission(id, optionID string) {
 		default:
 		}
 	}
+}
+
+// notInstalled says what to install when an agent's command isn't on PATH.
+func notInstalled(command string) error {
+	what := command
+	if command == "npx" || command == "node" || command == "npm" {
+		what = "Node.js (from nodejs.org)"
+	}
+	return fmt.Errorf("%q was not found. Install %s, then press Reconnect", command, what)
 }

@@ -14,6 +14,9 @@ type App struct {
 	pmu      sync.Mutex
 	proj     *project
 	agents   agentHost
+	viewer   *viewer
+	external externalHost
+	cloud    cloudHost
 }
 
 // NewApp creates a new App application struct.
@@ -21,9 +24,17 @@ func NewApp() *App {
 	return &App{settings: newSettingsStore(), agents: agentHost{perms: map[string]chan string{}, status: AgentStatus{State: "idle"}}}
 }
 
-func (a *App) startup(ctx context.Context) { a.ctx = ctx }
+func (a *App) startup(ctx context.Context) {
+	a.ctx = ctx
+	a.startViewer()
+	if a.settings.get().MCP.Enabled {
+		_ = a.startExternal()
+	}
+	a.startCloud()
+}
 
 func (a *App) shutdown(ctx context.Context) {
+	a.stopExternal()
 	a.DisconnectAgent()
 	a.closeProject()
 }

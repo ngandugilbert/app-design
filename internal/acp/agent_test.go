@@ -68,7 +68,27 @@ func fakeAgent() {
 			if p.SystemPrompt != nil && p.SystemPrompt.Mode == "append" {
 				sid = "s-sys"
 			}
-			send(map[string]any{"jsonrpc": "2.0", "id": msg.ID, "result": map[string]any{"sessionId": sid}})
+			res := map[string]any{"sessionId": sid}
+			switch os.Getenv("FAKE_MODELS") {
+			case "legacy":
+				res["models"] = map[string]any{"currentModelId": "sonnet", "availableModels": []map[string]any{{"modelId": "sonnet", "name": "Sonnet"}, {"modelId": "opus", "name": "Opus", "description": "Most capable"}}}
+			case "config":
+				res["configOptions"] = []map[string]any{
+					{"id": "mode", "category": "mode", "type": "select", "currentValue": "ask", "options": []map[string]any{{"value": "ask", "name": "Ask"}}},
+					{"id": "model", "category": "model", "type": "select", "currentValue": "fast", "options": []map[string]any{
+						{"group": "fast", "name": "Fast", "options": []map[string]any{{"value": "fast", "name": "Fast model"}}},
+						{"group": "big", "name": "Big", "options": []map[string]any{{"value": "big", "name": "Big model"}}},
+					}},
+				}
+			}
+			send(map[string]any{"jsonrpc": "2.0", "id": msg.ID, "result": res})
+		case "session/set_model", "session/set_config_option":
+			want := map[string]string{"legacy": "session/set_model", "config": "session/set_config_option"}[os.Getenv("FAKE_MODELS")]
+			if msg.Method != want {
+				send(map[string]any{"jsonrpc": "2.0", "id": msg.ID, "error": map[string]any{"code": -32601, "message": "wrong method " + msg.Method}})
+				continue
+			}
+			send(map[string]any{"jsonrpc": "2.0", "id": msg.ID, "result": map[string]any{}})
 		case "session/prompt":
 			var p PromptRequest
 			_ = json.Unmarshal(msg.Params, &p)
@@ -139,7 +159,7 @@ func TestAgentRoundTrip(t *testing.T) {
 	if a.Init.AgentInfo == nil || a.Init.AgentInfo.Title != "Fake Agent" {
 		t.Fatalf("bad init: %+v", a.Init)
 	}
-	if err := a.NewSession(ctx, t.TempDir(), "SPEC"); err != nil {
+	if err := a.NewSession(ctx, t.TempDir(), "SPEC", nil); err != nil {
 		t.Fatal(err)
 	}
 	if a.SessionID != "s-sys" || !a.SystemPromptApplied {
@@ -161,5 +181,40 @@ func TestAgentRoundTrip(t *testing.T) {
 	}
 	if rec.permReq.ToolCall == nil {
 		t.Fatal("no permission request")
+	}
+}
+
+func TestModels(t *testing.T) {
+	exe, _ := os.Executable()
+	t.Setenv("FAKE_ACP_AGENT", "1")
+	for _, tc := range []struct{ mode, cur, pick string }{{"legacy", "sonnet", "opus"}, {"config", "fast", "big"}, {"", "", ""}} {
+		t.Run("models="+tc.mode, func(t *testing.T) {
+			t.Setenv("FAKE_MODELS", tc.mode)
+			ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+			defer cancel()
+			a, err := Start(ctx, exe, nil, nil, t.TempDir(), &recorder{writes: map[string]string{}})
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer a.Close()
+			if err := a.NewSession(ctx, t.TempDir(), "", nil); err != nil {
+				t.Fatal(err)
+			}
+			if tc.mode == "" {
+				if len(a.Models) != 0 || a.SetModel(ctx, "x") == nil {
+					t.Fatalf("no models expected: %+v", a.Models)
+				}
+				return
+			}
+			if len(a.Models) != 2 || a.CurrentModel != tc.cur {
+				t.Fatalf("models: %+v current %q", a.Models, a.CurrentModel)
+			}
+			if err := a.SetModel(ctx, "nope"); err == nil {
+				t.Fatal("unknown model accepted")
+			}
+			if err := a.SetModel(ctx, tc.pick); err != nil || a.CurrentModel != tc.pick {
+				t.Fatalf("set model: %v (current %q)", err, a.CurrentModel)
+			}
+		})
 	}
 }

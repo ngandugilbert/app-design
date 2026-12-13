@@ -1,0 +1,52 @@
+screen Home
+  nav "Lumen" logo=sparkles maxw=1200
+    link "Product" on
+    link "Pricing" to=Pricing
+    link "Customers"
+    link "Docs"
+    btn "Sign in" ghost sm
+    btn "Get started" sm to=Pricing
+  page g48 py48 lg:py96
+    col md:row g32 lg:g64 ac
+      col md:f g16 as
+        chip "New: team spaces" icon=sparkles
+        h1 s36 md:s48 lg:s60 : Plan, write and ship together
+        text s17 lg:s19 c=muted maxw=560 : One calm workspace for your docs, tasks and roadmaps. No clutter, no context switching.
+        col sm:row g12 wf
+          btn "Start free" lg to=Pricing
+          btn "Book a demo" lg outline
+        cap : Free for teams up to 5. No card needed.
+      img src=pic:lumen-hero h260 lg:h420 r16 sh3 md:f
+    row g32 jc wrap o60
+      each "Northwind" "Globex" "Initech" "Umbrella" "Hooli"
+        text b s18 : $it
+    col g24
+      col g8 ac tc
+        h2 s28 lg:s36 : Everything in one place
+        text c=muted maxw=560 : Replace five tools with one that your whole team actually enjoys.
+      grid cols=1 md:cols=2 lg:cols=3 g16
+        Feature "Docs" "Write, link and comment in real time." icon=file-text
+        Feature "Tasks" "Plan sprints and track work without leaving the doc." icon=square-check
+        Feature "Roadmaps" "Share where you are going, updated automatically." icon=map
+        Feature "Search" "Find anything across every space in a second." icon=search
+        Feature "Automations" "Move work forward with simple rules." icon=zap
+        Feature "Security" "SSO, audit logs and granular permissions." icon=shield-check
+  col grad=primary,accent c=white
+    page py64 g16 ac tc
+      h2 s28 lg:s40 c=white : Start your team space today
+      text c=white/80 : Set up in two minutes. Bring your docs with one click.
+      btn "Get started" lg bg=white c=primary to=Pricing
+  footer "© 2026 Lumen Labs. All rights reserved." maxw=1200
+    col g8
+      h3 : Product
+      text c=muted : Features
+      text c=muted : Pricing
+      text c=muted : Changelog
+    col g8
+      h3 : Company
+      text c=muted : About
+      text c=muted : Careers
+    col g8
+      h3 : Resources
+      text c=muted : Docs
+      text c=muted : Community

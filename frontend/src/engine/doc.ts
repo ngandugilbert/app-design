@@ -1,4 +1,6 @@
+import { BP_NAMES, BP_PREFIX, Chrome, Device, hostChrome, isDevice } from './device'
 import { parseFile, ParseError, RawNode } from './parser'
+import { lint } from './lint'
 import { buildTheme, Theme } from './theme'
 
 /** An expanded, render-ready node. */
@@ -18,15 +20,27 @@ export interface UNode {
 export interface Screen {
   name: string
   title: string
+  /** The app's platform, or this screen's own `device=` (mixed projects). */
+  device: Device
   node: UNode // the `screen` node itself; children are content
   file: string
   line: number
 }
 
+export interface SrcLoc {
+  file: string
+  line: number
+  raw: string
+}
+
 export interface Doc {
   appName: string
-  device: 'ios' | 'android'
+  device: Device
+  /** Window controls for desktop frames. */
+  chrome: Chrome
   theme: Theme
+  /** Where the theme block and each theme entry live (for attaching/commenting). */
+  themeSrc: { block?: SrcLoc; entries: Record<string, SrcLoc> }
   screens: Screen[]
   errors: ParseError[]
 }
@@ -35,7 +49,8 @@ export const BUILTINS = new Set(
   (
     'col row stack grid scroll card spacer div section h1 h2 h3 text cap link btn iconbtn fab input textarea ' +
     'toggle check radio slider progress seg chip badge stepper rating icon img avatar map chart dots list item ' +
-    'bar tabs tab sheet dialog toast each rep slot'
+    'bar tabs tab sheet dialog toast each rep slot ' +
+    'page nav sidebar footer table tr menubar statusbar'
   ).split(' ')
 )
 
@@ -53,21 +68,30 @@ export function buildDoc(files: Record<string, string>): Doc {
   const screenRaws: RawNode[] = []
   const themeLines: { key: string; value: string }[] = []
   let appName = 'Untitled'
-  let device: 'ios' | 'android' = 'ios'
+  let device: Device = 'ios'
+  let chrome: Chrome = hostChrome()
+  const themeSrc: Doc['themeSrc'] = { entries: {} }
 
   for (const name of sortFiles(Object.keys(files))) {
     for (const top of parseFile(name, files[name], errors)) {
       switch (top.type) {
         case 'app':
           if (top.args[0]) appName = top.args[0]
-          if (top.props.device === 'android' || top.flags.includes('android')) device = 'android'
-          else if (top.props.device === 'ios' || top.flags.includes('ios')) device = 'ios'
+          {
+            const d = top.props.device ?? top.props.platform ?? top.flags.find(isDevice)
+            if (isDevice(d)) device = d
+            else if (d) errors.push({ file: name, line: top.line, msg: `unknown device "${d}" (use ios, android, web or desktop)` })
+            const ch = top.props.chrome ?? top.flags.find((f) => f === 'mac' || f === 'windows')
+            if (ch === 'mac' || ch === 'windows') chrome = ch
+          }
           break
         case 'theme':
+          themeSrc.block = { file: name, line: top.line, raw: top.raw }
           if (top.flags.includes('dark')) themeLines.push({ key: 'dark', value: '' })
           for (const c of top.children) {
             const [key, ...rest] = c.raw.split(/\s+/)
             themeLines.push({ key, value: rest.join(' ').replace(/^"|"$/g, '') })
+            themeSrc.entries[key] = { file: name, line: c.line, raw: c.raw }
           }
           break
         case 'def': {
@@ -107,10 +131,23 @@ export function buildDoc(files: Record<string, string>): Doc {
       raw: raw.raw,
     }
     assignKeys(node.c, sname + '/')
-    screens.push({ name: sname, title: raw.flags[0] ? raw.args[0] || '' : '', node, file: raw.file, line: raw.line })
+    const own = raw.props.device
+    if (own && !isDevice(own)) errors.push({ file: raw.file, line: raw.line, msg: `unknown device "${own}" (use ios, android, web or desktop)` })
+    screens.push({ name: sname, title: raw.flags[0] ? raw.args[0] || '' : '', device: 'ios', node, file: raw.file, line: raw.line })
   }
+  for (const s of screens) s.device = isDevice(s.node.p.device) ? s.node.p.device : device
 
-  return { appName, device, theme: buildTheme(themeLines), screens, errors }
+  const doc: Doc = { appName, device, chrome, theme: buildTheme(themeLines), themeSrc, screens, errors }
+  errors.push(...lint(doc))
+  // attach the offending source line so issues are self-explanatory
+  const lines: Record<string, string[]> = {}
+  for (const e of errors) {
+    e.level ??= 'error'
+    const ls = (lines[e.file] ??= (files[e.file] ?? '').split(/\r?\n/))
+    e.src = ls[e.line - 1]?.trim()
+  }
+  errors.sort((a, b) => (a.level === b.level ? 0 : a.level === 'error' ? -1 : 1))
+  return doc
 }
 
 interface Ctx {
@@ -130,7 +167,8 @@ function expandList(raws: RawNode[], vars: Vars, slot: UNode[], ctx: Ctx, depth:
     return out
   }
   for (const raw of raws) {
-    if (raw.flags.includes('hide')) continue
+    // `hide` drops the element, unless a breakpoint shows it again (hide md:show)
+    if (raw.flags.includes('hide') && !raw.flags.some((f) => BP_PREFIX.test(f) && BP_NAMES.has(f.split(':')[0] as never))) continue
     const I = (s: string) => interp(s, vars)
     if (raw.type === 'each') {
       const items = (raw.args.length ? raw.args : raw.flags).map(I)
@@ -246,4 +284,23 @@ export function nodeLabel(n: UNode): string {
   if (n.a[0]) s += ` "${n.a[0].length > 28 ? n.a[0].slice(0, 27) + '…' : n.a[0]}"`
   if (n.id) s += ` #${n.id}`
   return s
+}
+
+/** Key prefix for the design-system board on the canvas: @ds/color/primary, @ds/type/h1… */
+export const DS = '@ds'
+
+/** Human label + agent-facing source reference for any canvas key. */
+export function describeKey(doc: Doc, key: string): { label: string; ref?: string; file?: string; line?: number } {
+  if (key === DS || key.startsWith(DS + '/')) {
+    const [, group, name] = key.split('/')
+    const entryKey = group === 'color' ? name : group === 'type' ? (name === 'heading' ? 'heading' : 'font') : group === 'radius' ? 'radius' : undefined
+    const src = (entryKey && doc.themeSrc.entries[entryKey]) || doc.themeSrc.block
+    const label = group ? `Design system › ${group}${name ? ' ' + name : ''}` : 'Design system'
+    return { label, ref: src ? `${src.file}:${src.line}\n> ${src.raw}` : undefined, file: src?.file, line: src?.line }
+  }
+  const screenName = key.split('/')[0]
+  const node = findNode(doc, key)
+  if (!node) return { label: screenName }
+  const label = key === screenName ? `${screenName} screen` : `${screenName} › ${nodeLabel(node)}`
+  return { label, ref: `${node.file}:${node.line}\n> ${node.raw}`, file: node.file, line: node.line }
 }

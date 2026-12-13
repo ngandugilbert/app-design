@@ -2,6 +2,7 @@ import { FilePlus, Trash2, X } from 'lucide-react'
 import { ReactNode, useEffect, useMemo, useRef, useState } from 'react'
 import { sortFiles } from '../engine/doc'
 import { deleteFile, saveFile } from '../state/actions'
+import { onFlush } from '../state/history'
 import { store, useStore } from '../state/store'
 
 const LH = 19
@@ -68,14 +69,25 @@ export function CodeDrawer() {
     setHlLine(jump.line)
   }, [jump, active])
 
+  // the edit waiting on the save timer, written early before undo/redo
+  const pendingSave = useRef<{ file: string; v: string } | null>(null)
+  const flush = () => {
+    const p = pendingSave.current
+    if (!p) return
+    window.clearTimeout(timer.current)
+    pendingSave.current = null
+    saveFile(p.file, p.v)
+    dirty.current = false
+  }
+  useEffect(() => onFlush(flush), [])
+  useEffect(() => flush, [active]) // switching tabs or closing keeps the edit
+
   const onChange = (v: string) => {
     setBuf(v)
     dirty.current = true
+    pendingSave.current = { file: active, v }
     window.clearTimeout(timer.current)
-    timer.current = window.setTimeout(() => {
-      saveFile(active, v)
-      dirty.current = false
-    }, 350)
+    timer.current = window.setTimeout(flush, 350)
   }
 
   const syncScroll = () => {
@@ -89,14 +101,15 @@ export function CodeDrawer() {
 
   const lines = buf.split('\n')
   const fileErrors = errors.filter((e) => e.file === active)
-  const errLines = new Set(fileErrors.map((e) => e.line))
+  const lineLevel = new Map<number, string>()
+  for (const e of fileErrors) if (lineLevel.get(e.line) !== 'err') lineLevel.set(e.line, e.level === 'warning' ? 'warn' : 'err')
 
   const newFile = () => {
     const n = prompt('New file name (e.g. profile.ui)')
     if (!n) return
     const name = n.endsWith('.ui') ? n : n + '.ui'
     const screen = name.replace(/\.ui$/, '').replace(/(^|[-_ ])(\w)/g, (_, __, c) => c.toUpperCase())
-    saveFile(name, `screen ${screen}\n  bar "${screen}"\n  col p16 g12\n    text : New screen\n`)
+    saveFile(name, `screen ${screen}\n  bar "${screen}"\n  col p16 g12\n    text : New screen\n`, false, `New file ${name}`)
     store.set({ activeFile: name })
   }
 
@@ -133,14 +146,14 @@ export function CodeDrawer() {
       <div className="code-body">
         <div className="gutter" ref={gutter}>
           {lines.map((_, i) => (
-            <div key={i} className={`${errLines.has(i + 1) ? 'err' : ''} ${hlLine === i + 1 ? 'cur' : ''}`} style={{ height: LH }}>{i + 1}</div>
+            <div key={i} className={`${lineLevel.get(i + 1) ?? ''} ${hlLine === i + 1 ? 'cur' : ''}`} style={{ height: LH }}>{i + 1}</div>
           ))}
           <div style={{ height: 200 }} />
         </div>
         <div className="editor">
           <pre ref={pre} aria-hidden>
             {lines.map((l, i) => (
-              <div key={i} className={`${hlLine === i + 1 ? 'cur' : ''} ${errLines.has(i + 1) ? 'err' : ''}`} style={{ height: LH }}>
+              <div key={i} className={`${hlLine === i + 1 ? 'cur' : ''} ${lineLevel.get(i + 1) ?? ''}`} style={{ height: LH }}>
                 {highlight(l)}
               </div>
             ))}
@@ -169,7 +182,7 @@ export function CodeDrawer() {
       {fileErrors.length > 0 && (
         <div className="code-errors">
           {fileErrors.slice(0, 4).map((e, i) => (
-            <div key={i}>Line {e.line}: {e.msg}</div>
+            <div key={i} className={e.level === 'warning' ? 'warn' : ''}>Line {e.line}: {e.msg}</div>
           ))}
         </div>
       )}

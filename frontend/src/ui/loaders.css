@@ -1,0 +1,42 @@
+/* ---- artboard loader: frame draws, then content lays out ---- */
+.ld-artboard { flex-shrink: 0; color: var(--accent); overflow: visible; }
+.ld-artboard .ab-frame { stroke-dasharray: 100; animation: ab-frame 2.4s cubic-bezier(.65, 0, .35, 1) infinite; }
+.ld-artboard .ab-a, .ld-artboard .ab-b, .ld-artboard .ab-c, .ld-artboard .ab-d { transform-box: fill-box; transform-origin: left center; opacity: 0; }
+.ld-artboard .ab-a { animation: ab-a 2.4s ease-out infinite; }
+.ld-artboard .ab-b { animation: ab-b 2.4s ease-out infinite; opacity: 0; }
+.ld-artboard .ab-c { animation: ab-c 2.4s ease-out infinite; }
+.ld-artboard .ab-d { animation: ab-d 2.4s ease-out infinite; }
+@keyframes ab-frame {
+  0% { stroke-dashoffset: 100; opacity: 1; }
+  32% { stroke-dashoffset: 0; }
+  86% { stroke-dashoffset: 0; opacity: 1; }
+  100% { stroke-dashoffset: 0; opacity: 0; }
+}
+@keyframes ab-a { 0%, 30% { opacity: 0; transform: scaleX(0); } 40%, 86% { opacity: .9; transform: scaleX(1); } 100% { opacity: 0; transform: scaleX(1); } }
+@keyframes ab-b { 0%, 40% { opacity: 0; transform: scaleX(0); } 50%, 86% { opacity: .55; transform: scaleX(1); } 100% { opacity: 0; transform: scaleX(1); } }
+@keyframes ab-c { 0%, 48% { opacity: 0; transform: scaleX(0); } 58%, 86% { opacity: .55; transform: scaleX(1); } 100% { opacity: 0; transform: scaleX(1); } }
+@keyframes ab-d { 0%, 58% { opacity: 0; transform: scaleX(0); } 70%, 86% { opacity: 1; transform: scaleX(1); } 100% { opacity: 0; transform: scaleX(1); } }
+
+/* ---- selection loader: marching ants + breathing handles ---- */
+.ld-select { flex-shrink: 0; color: var(--accent); }
+.ld-select .sl-ants { animation: sl-ants .9s linear infinite; }
+.ld-select .sl-h { transform-box: fill-box; transform-origin: center; animation: sl-h 1.8s ease-in-out infinite; }
+.ld-select .sl-h2 { animation-delay: .45s; }
+.ld-select .sl-h3 { animation-delay: .9s; }
+.ld-select .sl-h4 { animation-delay: 1.35s; }
+@keyframes sl-ants { to { stroke-dashoffset: -8; } }
+@keyframes sl-h { 0%, 100% { opacity: .35; transform: scale(.7); } 25% { opacity: 1; transform: scale(1.15); } 50% { opacity: .35; transform: scale(.7); } }
+
+/* ---- sheen text ---- */
+.shimmer {
+  background: linear-gradient(90deg, var(--muted) 0%, var(--muted) 35%, var(--text) 50%, var(--muted) 65%, var(--muted) 100%);
+  background-size: 250% 100%;
+  -webkit-background-clip: text; background-clip: text; color: transparent;
+  animation: shimmer 2.2s linear infinite;
+}
+@keyframes shimmer { from { background-position: 100% 0; } to { background-position: -150% 0; } }
+
+@media (prefers-reduced-motion: reduce) {
+  .ld-artboard *, .ld-select *, .shimmer { animation-duration: 0s !important; animation-iteration-count: 1 !important; }
+  .ld-artboard .ab-a, .ld-artboard .ab-b, .ld-artboard .ab-c, .ld-artboard .ab-d { opacity: .7; transform: none; }
+}

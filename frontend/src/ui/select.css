@@ -1,0 +1,36 @@
+/* app dropdown (replaces native <select>) */
+.sel { position: relative; display: inline-flex; min-width: 0; }
+.sel-trigger { display: inline-flex; align-items: center; gap: 7px; min-width: 0; max-width: 100%; color: var(--text); font-weight: 550; outline: none; }
+.sel-trigger:disabled { opacity: .5; }
+.sel-value { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sel-chevron { flex-shrink: 0; color: var(--muted); transition: transform .15s, color .15s; }
+.sel.open .sel-chevron { transform: rotate(180deg); color: var(--text); }
+
+.sel.pill .sel-trigger { height: 30px; padding: 0 10px 0 12px; border-radius: 99px; font-size: 12.5px; background: var(--raised); transition: box-shadow .12s, background .12s; }
+.sel.pill .sel-trigger:hover:not(:disabled), .sel.pill.open .sel-trigger { background: var(--hover); }
+.sel.pill .sel-trigger:focus-visible { box-shadow: inset 0 0 0 1px var(--text2); }
+
+.sel.plain .sel-trigger { height: 22px; padding: 0 4px 0 0; margin-left: -1px; border-radius: var(--r-sm); font-size: 13px; font-weight: 600; }
+.sel.plain .sel-trigger:hover:not(:disabled) .sel-chevron, .sel.plain .sel-trigger:focus-visible .sel-chevron { color: var(--text); }
+
+.sel-menu {
+  position: absolute; top: calc(100% + 6px); z-index: 60; min-width: 220px; max-height: 320px; overflow-y: auto;
+  padding: 4px; border-radius: var(--r-lg); background: var(--raised);
+  box-shadow: 0 18px 48px #000c; animation: sel-in .12s ease-out; transform-origin: top left;
+}
+.sel-menu.start { left: 0; }
+.sel-menu.end { right: 0; transform-origin: top right; }
+.sel-menu.up { top: auto; bottom: calc(100% + 6px); transform-origin: bottom left; }
+@keyframes sel-in { from { opacity: 0; transform: translateY(-3px) scale(.98); } }
+.sel-menu.up { animation-name: sel-in-up; }
+@keyframes sel-in-up { from { opacity: 0; transform: translateY(3px) scale(.98); } }
+
+.sel-opt { width: 100%; display: flex; align-items: center; gap: 10px; padding: 7px 8px 7px 10px; border-radius: var(--r-sm); text-align: left; color: var(--text2); }
+.sel-opt.active { background: var(--hover); color: var(--text); }
+.sel-opt.selected { color: var(--text); }
+.sel-opt-icon { display: grid; place-items: center; color: var(--muted); flex-shrink: 0; }
+.sel-opt-main { flex: 1; min-width: 0; display: flex; flex-direction: column; line-height: 1.3; }
+.sel-opt-label { font-size: 13px; font-weight: 550; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sel-opt-hint { font-size: 11px; color: var(--faint); font-family: var(--mono); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sel-check { width: 14px; display: grid; place-items: center; color: var(--text); flex-shrink: 0; }
+

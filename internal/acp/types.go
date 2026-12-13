@@ -55,6 +55,17 @@ func (r InitializeResponse) SupportsSystemPrompt() bool {
 	return ok && string(v) != "null" && string(v) != "false"
 }
 
+// SupportsHTTPMCP reports mcpCapabilities.http.
+func (r InitializeResponse) SupportsHTTPMCP() bool {
+	var caps struct {
+		McpCapabilities struct {
+			HTTP bool `json:"http"`
+		} `json:"mcpCapabilities"`
+	}
+	_ = json.Unmarshal(r.AgentCapabilities, &caps)
+	return caps.McpCapabilities.HTTP
+}
+
 // SupportsImages reports promptCapabilities.image.
 func (r InitializeResponse) SupportsImages() bool {
 	var caps struct {
@@ -73,8 +84,17 @@ type NewSessionRequest struct {
 }
 
 type NewSessionResponse struct {
-	SessionID string          `json:"sessionId"`
-	Modes     json.RawMessage `json:"modes,omitempty"`
+	SessionID     string          `json:"sessionId"`
+	Modes         json.RawMessage `json:"modes,omitempty"`
+	Models        json.RawMessage `json:"models,omitempty"`
+	ConfigOptions json.RawMessage `json:"configOptions,omitempty"`
+}
+
+// ModelInfo is a model an agent offers.
+type ModelInfo struct {
+	ID          string `json:"id"`
+	Name        string `json:"name"`
+	Description string `json:"description,omitempty"`
 }
 
 // ContentBlock is a prompt content block (text or image).
