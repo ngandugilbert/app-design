@@ -8,6 +8,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -19,6 +20,16 @@ type fake struct {
 	mu       sync.Mutex
 	projects map[string]map[string]any
 	files    map[string]map[string]any // projectID + "/" + path
+	clock    int
+	fileHits int // requests to project_files
+}
+
+// touch bumps a project's updated_at, as the database trigger does.
+func (f *fake) touch(id string) {
+	f.clock++
+	if p := f.projects[id]; p != nil {
+		p["updated_at"] = "t" + strconv.Itoa(f.clock)
+	}
 }
 
 func match(row map[string]any, r *http.Request) bool {
@@ -35,11 +46,20 @@ func (f *fake) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	table := f.projects
-	if strings.HasSuffix(r.URL.Path, "/project_files") {
+	isFiles := strings.HasSuffix(r.URL.Path, "/project_files")
+	if isFiles {
 		table = f.files
+		f.fileHits++
 	}
 	var body map[string]any
 	_ = json.NewDecoder(r.Body).Decode(&body)
+	if isFiles && (r.Method == "POST" || r.Method == "PATCH") {
+		id, _ := body["project_id"].(string)
+		if id == "" {
+			id = strings.TrimPrefix(r.URL.Query().Get("project_id"), "eq.")
+		}
+		defer f.touch(id)
+	}
 	out := []map[string]any{}
 	switch r.Method {
 	case "POST":
@@ -55,6 +75,9 @@ func (f *fake) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		table[key] = body
+		if !isFiles {
+			f.touch(key)
+		}
 		out = append(out, body)
 	case "GET", "PATCH", "DELETE":
 		for k, row := range table {
@@ -181,6 +204,50 @@ func TestTwoDevices(t *testing.T) {
 	}
 	if res := syncOK(t, c, a); !res.Unlinked || read(a, "app.ui") != "from b" || ReadLink(a) != nil {
 		t.Fatalf("unlink: %+v", res)
+	}
+}
+
+func TestIdleSyncIsCheap(t *testing.T) {
+	f := &fake{projects: map[string]map[string]any{}, files: map[string]map[string]any{}}
+	srv := httptest.NewServer(f)
+	defer srv.Close()
+	c := signedIn(srv.URL, "u1")
+	a, b := t.TempDir(), t.TempDir()
+	write(t, a, "app.ui", "v1")
+	if err := c.Attach(a); err != nil {
+		t.Fatal(err)
+	}
+	syncOK(t, c, a)
+	syncOK(t, c, a) // confirms the stamp after our own push
+	l := ReadLink(a)
+	if err := c.Download(context.Background(), Project{ID: l.ProjectID, Name: l.Name}, b); err != nil {
+		t.Fatal(err)
+	}
+	syncOK(t, c, a)
+
+	linkFile := filepath.Join(a, ".appdesign", "cloud.json")
+	st, _ := os.Stat(linkFile)
+	f.fileHits = 0
+	for range 3 {
+		syncOK(t, c, a)
+	}
+	if f.fileHits != 0 {
+		t.Fatalf("idle sync touched files %d times", f.fileHits)
+	}
+	if st2, _ := os.Stat(linkFile); !st2.ModTime().Equal(st.ModTime()) {
+		t.Fatal("idle sync rewrote the link")
+	}
+
+	// A change elsewhere still arrives, and so does one made here.
+	write(t, b, "app.ui", "v2")
+	syncOK(t, c, b)
+	if res := syncOK(t, c, a); len(res.Pulled) != 1 || read(a, "app.ui") != "v2" {
+		t.Fatalf("pull after idle: %+v", res)
+	}
+	time.Sleep(20 * time.Millisecond) // a new modification time
+	write(t, a, "app.ui", "v3!")
+	if res := syncOK(t, c, a); len(res.Pushed) != 1 {
+		t.Fatalf("push after idle: %+v", res)
 	}
 }
 

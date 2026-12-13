@@ -1,5 +1,5 @@
 import { AppWindow, ArrowRight, ArrowUp, Bot, Globe, Smartphone, Sparkles, Cloud, CloudDownload, CloudOff, CloudUpload, Trash2, UserRound, Eye, FolderOpen, MessageSquarePlus, Palette, Paperclip, Plus, Wand2, BookMarked, Folder, X } from 'lucide-react'
-import { ReactNode, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { memo, ReactNode, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import * as Go from '../../wailsjs/go/main/App'
 import { UpdateButton } from './Update'
 import { defaultSize, Device, DEVICE_NAMES, guessDevice, isPhone } from '../engine/device'
@@ -7,7 +7,7 @@ import { buildDoc } from '../engine/doc'
 import { DEVICES, ScreenView } from '../engine/Render'
 import { openProject, startFromIdea } from '../state/actions'
 import { uploadProject } from '../state/cloud'
-import { Attachment, store, useStore } from '../state/store'
+import { Attachment, CloudStatus, setStatus, store, useStore } from '../state/store'
 import { Tile } from './Chat'
 import { filesFrom, readFiles } from './files'
 import { ArtboardLoader } from './Loaders'
@@ -31,7 +31,8 @@ const ago = (ms: number) => {
 }
 
 /** Live mini renders of a project's first screens, fanned like cards. */
-function Thumb({ files }: { files: Record<string, string> }) {
+// Thumbnails render whole screens: only redraw when the files change.
+const Thumb = memo(function Thumb({ files }: { files: Record<string, string> }) {
   const doc = useMemo(() => buildDoc(files), [files])
   if (!isPhone(doc.device) && doc.screens.length) return <WideThumb doc={doc} />
   const screens = doc.screens.slice(0, 3)
@@ -70,7 +71,7 @@ function Thumb({ files }: { files: Record<string, string> }) {
       })}
     </div>
   )
-}
+})
 
 /** Website / desktop projects: their first screens as small windows. */
 function WideThumb({ doc }: { doc: ReturnType<typeof buildDoc> }) {
@@ -466,11 +467,11 @@ export function Home() {
   const [err, setErr] = useState('')
   const input = useRef<HTMLInputElement>(null)
   const account = useStore((s) => s.account)
-  const cloud = useStore((s) => s.cloud)
+  // Primitive selectors: routine status updates don't redraw the page.
+  const synced = useStore((s) => Object.values(s.cloud).filter((c) => c.state === 'synced').length)
+  const localDirs = useStore((s) => Object.values(s.cloud).filter((c) => c.state === 'local').map((c) => c.dir).join('\n'))
   const [remote, setRemote] = useState<Remote[]>([])
   const [cloudErr, setCloudErr] = useState('')
-  // Refetch the account's list when a project becomes synced.
-  const synced = Object.values(cloud).filter((c) => c.state === 'synced').length
 
   const load = async () => {
     const dirs = (await Go.RecentProjects()) ?? []
@@ -486,16 +487,20 @@ export function Home() {
       setCloudErr(String(e))
     }
   }
+  // Refetch the account's list when projects finish syncing. Right after
+  // signing in many finish one after another: wait for them to settle.
   useEffect(() => {
-    loadRemote()
+    if (!account.signedIn) return setRemote([])
+    const t = window.setTimeout(loadRemote, synced ? 1500 : 0)
+    return () => window.clearTimeout(t)
   }, [account.signedIn, account.email, synced])
   useEffect(() => {
     if (!account.signedIn) return
-    for (const p of recents ?? [])
-      Go.CloudStatus(p.dir).then((st) => store.set((s) => ({ cloud: { ...s.cloud, [p.dir]: st as any } })))
+    for (const p of recents ?? []) Go.CloudStatus(p.dir).then((st) => setStatus(st as CloudStatus))
   }, [recents, account.signedIn])
   const elsewhere = remote.filter((p) => !recents?.some((r) => r.dir === p.dir))
-  const unsaved = account.signedIn ? (recents ?? []).filter((p) => cloud[p.dir]?.state === 'local') : []
+  const local = new Set(localDirs.split('\n'))
+  const unsaved = account.signedIn ? (recents ?? []).filter((p) => local.has(p.dir)) : []
   const uploadAll = async () => {
     for (const p of unsaved) await uploadProject(p.dir)
   }

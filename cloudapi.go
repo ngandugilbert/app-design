@@ -32,6 +32,15 @@ type cloudHost struct {
 	client *cloud.Client
 	mu     sync.Mutex // one sync (or link change) at a time
 	kick   chan struct{}
+
+	smu   sync.Mutex             // guards sent and retry; never held over network calls
+	sent  map[string]CloudStatus // last status emitted per folder
+	retry map[string]backoff     // folders that failed, and when to try again
+}
+
+type backoff struct {
+	wait time.Duration
+	at   time.Time
 }
 
 // Account is who is signed in, if anyone.
@@ -76,6 +85,8 @@ func (a *App) startCloud() {
 	}
 	a.cloud.client = cloud.NewClient(url, key, filepath.Join(dir, "app-design", "session"))
 	a.cloud.kick = make(chan struct{}, 1)
+	a.cloud.sent = map[string]CloudStatus{}
+	a.cloud.retry = map[string]backoff{}
 	go a.syncLoop()
 }
 
@@ -98,13 +109,13 @@ func (a *App) syncLoop() {
 		open := ""
 		if p := a.project(); p != nil {
 			open = p.dir
-			a.syncDir(open)
+			a.syncDirPaced(open, all)
 		}
 		if all || time.Since(lastAll) >= allSyncEvery {
 			lastAll = time.Now()
 			for _, d := range a.cloudDirs() {
 				if !strings.EqualFold(d, open) {
-					a.syncDir(d)
+					a.syncDirPaced(d, all)
 				}
 			}
 		}
@@ -161,6 +172,33 @@ func (a *App) CloudStatus(dir string) CloudStatus { return a.statusOf(dir) }
 
 func (a *App) emitStatus(st CloudStatus) { runtime.EventsEmit(a.ctx, "cloud:status", st) }
 
+// emitChanged emits a status only when it differs from the last one sent for
+// that folder, so routine syncs don't make the interface redraw.
+func (a *App) emitChanged(st CloudStatus) {
+	a.cloud.smu.Lock()
+	defer a.cloud.smu.Unlock()
+	prev, ok := a.cloud.sent[st.Dir]
+	if ok && len(st.Conflicts) == 0 && prev.State == st.State && prev.Message == st.Message &&
+		(prev.SyncedAt == 0) == (st.SyncedAt == 0) && slices.Equal(prev.Skipped, st.Skipped) {
+		return
+	}
+	a.cloud.sent[st.Dir] = st
+	a.emitStatus(st)
+}
+
+// syncDirPaced syncs a folder unless it recently failed (usually offline):
+// failures are retried after 30s, then less and less often, up to 5 minutes.
+// force (the user asked, or just signed in) skips the wait.
+func (a *App) syncDirPaced(dir string, force bool) {
+	a.cloud.smu.Lock()
+	b, failed := a.cloud.retry[dir]
+	a.cloud.smu.Unlock()
+	if failed && !force && time.Now().Before(b.at) {
+		return
+	}
+	a.syncDir(dir)
+}
+
 // syncDir syncs one linked folder and reports the outcome to the frontend.
 func (a *App) syncDir(dir string) {
 	a.cloud.mu.Lock()
@@ -172,7 +210,7 @@ func (a *App) syncDir(dir string) {
 	}
 	// Only show a spinner for a first upload; routine checks stay quiet.
 	if l.SyncedAt == 0 {
-		a.emitStatus(CloudStatus{Dir: dir, State: "syncing"})
+		a.emitChanged(CloudStatus{Dir: dir, State: "syncing"})
 	}
 	ctx, cancel := context.WithTimeout(a.ctx, 5*time.Minute)
 	defer cancel()
@@ -182,6 +220,17 @@ func (a *App) syncDir(dir string) {
 	}
 	st := a.statusOf(dir)
 	st.Conflicts, st.Skipped = res.Conflicts, res.Skipped
+	slices.Sort(st.Skipped)
+	a.cloud.smu.Lock()
+	if err == nil {
+		delete(a.cloud.retry, dir)
+	} else {
+		b := a.cloud.retry[dir]
+		b.wait = min(max(b.wait*2, 30*time.Second), 5*time.Minute)
+		b.at = time.Now().Add(b.wait)
+		a.cloud.retry[dir] = b
+	}
+	a.cloud.smu.Unlock()
 	switch {
 	case errors.Is(err, cloud.ErrSignedOut):
 		runtime.EventsEmit(a.ctx, "cloud:account", a.Account())
@@ -194,7 +243,7 @@ func (a *App) syncDir(dir string) {
 		a.settings.update(func(s *Settings) { delete(s.CloudDirs, l.ProjectID) })
 		st.Message = "Its cloud copy was deleted; the files here are untouched"
 	}
-	a.emitStatus(st)
+	a.emitChanged(st)
 }
 
 // Account returns the signed-in user without touching the network.
@@ -211,6 +260,7 @@ func (a *App) SignIn(email, password string) (Account, error) {
 	if err := a.cloud.client.SignIn(a.ctx, strings.TrimSpace(email), password); err != nil {
 		return Account{}, friendly(err)
 	}
+	a.forgetSent()
 	a.SyncNow()
 	return a.Account(), nil
 }
@@ -224,7 +274,19 @@ func (a *App) SignUp(email, password string) (Account, error) {
 }
 
 // SignOut forgets the session. Local files stay where they are.
-func (a *App) SignOut() error { return a.cloud.client.SignOut(a.ctx) }
+func (a *App) SignOut() error {
+	a.forgetSent()
+	return a.cloud.client.SignOut(a.ctx)
+}
+
+// forgetSent drops the statuses already sent: the frontend clears its own
+// copy when the account changes, so the next sync must report afresh.
+func (a *App) forgetSent() {
+	a.cloud.smu.Lock()
+	clear(a.cloud.sent)
+	clear(a.cloud.retry)
+	a.cloud.smu.Unlock()
+}
 
 func friendly(err error) error {
 	if cloud.IsOffline(err) {
@@ -258,15 +320,24 @@ func (a *App) CloudProjects() ([]CloudProject, error) {
 	if err != nil {
 		return nil, friendly(err)
 	}
-	files, err := a.cloud.client.DesignFiles(ctx)
-	if err != nil {
-		files = nil // thumbnails are optional
-	}
+	recent := a.settings.get().Recent
 	dirs := map[string]string{}
-	for _, d := range append(a.cloudDirs(), a.settings.get().Recent...) {
+	for _, d := range append(a.cloudDirs(), recent...) {
 		if l := cloud.ReadLink(d); l != nil && dirs[l.ProjectID] == "" {
 			dirs[l.ProjectID] = d
 		}
+	}
+	// Recent projects already show their local files on the start page; only
+	// fetch thumbnails for the rest.
+	var missing []string
+	for _, p := range list {
+		if d := dirs[p.ID]; d == "" || !slices.Contains(recent, d) {
+			missing = append(missing, p.ID)
+		}
+	}
+	files, err := a.cloud.client.DesignFiles(ctx, missing)
+	if err != nil {
+		files = nil // thumbnails are optional
 	}
 	out := []CloudProject{}
 	for _, p := range list {
@@ -315,7 +386,7 @@ func (a *App) DeleteCloudProject(id string) error {
 	for _, d := range dirs {
 		if l := cloud.ReadLink(d); l != nil && l.ProjectID == id {
 			_ = cloud.Unlink(d)
-			a.emitStatus(a.statusOf(d))
+			a.emitChanged(a.statusOf(d))
 		}
 	}
 	a.settings.update(func(s *Settings) { delete(s.CloudDirs, id) })

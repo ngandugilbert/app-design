@@ -4,6 +4,7 @@ import { BP_NAMES, BP_PREFIX, Device, isPhone } from './device'
 import type { Doc, UNode } from './doc'
 import { findIcon } from './icons'
 import type { ParseError } from './parser'
+import { slop } from './slop'
 import { CLIPS, FADES, isStyleAtom, KNOWN_FLAGS, PATTERNS } from './style'
 
 // Elements whose bare words are content (icon names, sizes, repeat counts…).
@@ -161,5 +162,5 @@ export function lint(doc: Doc): ParseError[] {
     if (tabs > 1) add(s, `screen ${s.name} has ${tabs} tab bars`)
     if (!s.node.c.length) add(s, `screen ${s.name} is empty`)
   }
-  return out
+  return [...out, ...slop(doc)]
 }

@@ -222,7 +222,7 @@ func (s Store) Index() string {
 		}
 		if n == 0 {
 			b.WriteString("## Skills\n")
-			b.WriteString("Design skills are focused guides. Before working on a matching task, load the skill: call the `get_skill` tool (app-design MCP) or read its file. Load at most the 1-3 most relevant.\n")
+			b.WriteString("Design skills are focused guides, and following them is part of the job. App Design attaches the skills that fit each request as `[skill: name]` blocks: read and apply them before designing. When a task matches a skill that was not attached, load it first with the `get_skill` tool (app-design MCP) or by reading its file. `design-quality` applies to every screen you make.\n")
 		}
 		n++
 		fmt.Fprintf(&b, "- **%s**: %s (`%s`)\n", sk.Name, sk.Description, sk.Path)

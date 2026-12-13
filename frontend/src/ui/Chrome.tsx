@@ -1,7 +1,7 @@
 import { ArrowDownToLine, Bot, Copy, Plug, Plus, ScrollText, SlidersHorizontal, Trash2, X } from 'lucide-react'
 import { ReactNode, useEffect, useState } from 'react'
 import * as Go from '../../wailsjs/go/main/App'
-import { connectAgent, disconnectAgent, saveAgents, setAgentModel, setAutoApprove, setAutoFix } from '../state/actions'
+import { connectAgent, disconnectAgent, saveAgents, setAgentModel, setAutoApprove, setAutoFix, setDesignReview } from '../state/actions'
 import { AgentConfig, store, useStore } from '../state/store'
 import { ExternalMCPSettings } from './ExternalMCP'
 import { SettingRow, Switch } from './SettingRow'
@@ -63,6 +63,7 @@ export function SettingsModal() {
 
 function GeneralSettings({ autoApprove }: { autoApprove: boolean }) {
   const autoFix = useStore((s) => s.autoFix)
+  const designReview = useStore((s) => s.designReview)
   const skills = useStore((s) => s.skills)
   return (
     <>
@@ -77,7 +78,10 @@ function GeneralSettings({ autoApprove }: { autoApprove: boolean }) {
       </div>
       <div className="set-group-title">Design</div>
       <div className="set-group">
-        <SettingRow title="Skills" desc={`Focused design guides the agent loads when a task needs them. ${skills.filter((s) => s.enabled).length} of ${skills.length} enabled.`}>
+        <SettingRow title="Design review" desc="After the agent changes screens, it looks at the renders, scores them on hierarchy, rhythm, type, color, character and platform fit, and fixes anything weak." onClick={() => setDesignReview(!designReview)}>
+          <Switch on={designReview} />
+        </SettingRow>
+        <SettingRow title="Skills" desc={`Focused design guides. App Design sends the ones that fit each request to the agent. ${skills.filter((s) => s.enabled).length} of ${skills.length} enabled.`}>
           <button className="btn ghost sm" onClick={() => store.set({ showSettings: false, showSkills: '' })}>Manage</button>
         </SettingRow>
         <SettingRow title="Language reference" desc="The UIL syntax your agent designs with.">

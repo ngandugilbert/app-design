@@ -1,9 +1,8 @@
 import * as Go from '../../wailsjs/go/main/App'
 import { EventsOff, EventsOn } from '../../wailsjs/runtime/runtime'
 import { note, reloadPulled } from './actions'
-import { Account, CloudStatus, store } from './store'
+import { Account, CloudStatus, setStatus, store } from './store'
 
-const setStatus = (st: CloudStatus) => store.set((s) => ({ cloud: { ...s.cloud, [st.dir]: st } }))
 const setAccount = (account: Account) => store.set(account.signedIn ? { account } : { account, cloud: {} })
 const message = (e: unknown) => String(e).replace(/^Error:\s*/, '')
 

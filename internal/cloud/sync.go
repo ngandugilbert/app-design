@@ -16,6 +16,7 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 	"unicode/utf8"
 )
@@ -38,6 +39,10 @@ type Link struct {
 	// that tells which side changed.
 	Base     map[string]string `json:"base"`
 	SyncedAt int64             `json:"syncedAt"` // unix ms
+	// RemoteAt is the cloud project's updated_at as of the last sync that
+	// left both sides equal. While it still matches and no local file
+	// changed, a sync needs only one tiny request.
+	RemoteAt string `json:"remoteAt,omitempty"`
 }
 
 // Result describes what one sync did.
@@ -127,21 +132,25 @@ func (c *Client) Projects(ctx context.Context) ([]Project, error) {
 	return out, err
 }
 
-// DesignFiles returns the .ui files of the user's projects, for thumbnails.
-func (c *Client) DesignFiles(ctx context.Context) (map[string]map[string]string, error) {
+// DesignFiles returns the .ui files of the given projects, for thumbnails.
+func (c *Client) DesignFiles(ctx context.Context, ids []string) (map[string]map[string]string, error) {
+	out := map[string]map[string]string{}
+	if len(ids) == 0 {
+		return out, nil
+	}
 	var rows []struct {
 		ProjectID string `json:"project_id"`
 		Path      string `json:"path"`
 		Content   string `json:"content"`
 	}
 	q := url.Values{
-		"select": {"project_id,path,content"}, "path": {"like.*.ui"}, "deleted": {"is.false"},
+		"project_id": {"in.(" + strings.Join(ids, ",") + ")"},
+		"select":     {"project_id,path,content"}, "path": {"like.*.ui"}, "deleted": {"is.false"},
 		"encoding": {"eq.utf8"}, "order": {"updated_at.desc"}, "limit": {"200"},
 	}
 	if err := c.rest(ctx, "GET", "project_files", q, nil, "", &rows); err != nil {
 		return nil, err
 	}
-	out := map[string]map[string]string{}
 	for _, r := range rows {
 		if out[r.ProjectID] == nil {
 			out[r.ProjectID] = map[string]string{}
@@ -212,6 +221,34 @@ func hash(b []byte) string {
 	return hex.EncodeToString(h[:])
 }
 
+// hashes remembers each file's hash by size and modification time, so a
+// periodic sync of an unchanged folder reads no file contents.
+var hashes sync.Map // absolute path -> cachedHash
+
+type cachedHash struct {
+	size int64
+	mod  time.Time
+	sum  string
+}
+
+func hashFile(p string, info fs.FileInfo) (string, error) {
+	if c, ok := hashes.Load(p); ok {
+		if c := c.(cachedHash); c.size == info.Size() && c.mod.Equal(info.ModTime()) {
+			return c.sum, nil
+		}
+	}
+	b, err := os.ReadFile(p)
+	if err != nil {
+		return "", err
+	}
+	sum := hash(b)
+	// Only trust the cache if the file didn't change while it was read.
+	if int64(len(b)) == info.Size() {
+		hashes.Store(p, cachedHash{info.Size(), info.ModTime(), sum})
+	}
+	return sum, nil
+}
+
 // scan hashes the folder's syncable files. Files that are too large or can't
 // be read are returned in skip: they must not look deleted.
 func scan(dir string) (files map[string]string, skip map[string]bool, err error) {
@@ -231,16 +268,17 @@ func scan(dir string) (files map[string]string, skip map[string]bool, err error)
 		if !d.Type().IsRegular() || !Syncable(rel) {
 			return nil
 		}
-		if info, err := d.Info(); err != nil || info.Size() > maxFileSize {
+		info, err := d.Info()
+		if err != nil || info.Size() > maxFileSize {
 			skip[rel] = true
 			return nil
 		}
-		b, err := os.ReadFile(p)
+		sum, err := hashFile(p, info)
 		if err != nil {
 			skip[rel] = true
 			return nil
 		}
-		files[rel] = hash(b)
+		files[rel] = sum
 		return nil
 	})
 	return files, skip, err
@@ -336,20 +374,41 @@ func (c *Client) push(ctx context.Context, id, p string, b []byte, seen *remoteF
 }
 
 // ensureProject creates the cloud row if needed, and reports whether it was
-// deleted elsewhere.
-func (c *Client) ensureProject(ctx context.Context, l *Link) (gone bool, err error) {
+// deleted elsewhere. stamp is the project's updated_at, which every file
+// write bumps; "" when unknown.
+func (c *Client) ensureProject(ctx context.Context, l *Link) (stamp string, gone bool, err error) {
 	if !l.Created {
 		err := c.rest(ctx, "POST", "projects", url.Values{"on_conflict": {"id"}},
 			map[string]any{"id": l.ProjectID, "name": l.Name}, "resolution=ignore-duplicates", nil)
 		if err != nil {
-			return false, err
+			return "", false, err
 		}
 		l.Created = true
-		return false, nil
+		return "", false, nil
 	}
-	var rows []Project
-	err = c.rest(ctx, "GET", "projects", url.Values{"id": {"eq." + l.ProjectID}, "select": {"id"}}, nil, "", &rows)
-	return err == nil && len(rows) == 0, err
+	var rows []struct {
+		UpdatedAt string `json:"updated_at"`
+	}
+	err = c.rest(ctx, "GET", "projects", url.Values{"id": {"eq." + l.ProjectID}, "select": {"id,updated_at"}}, nil, "", &rows)
+	if err != nil || len(rows) == 0 {
+		return "", err == nil, err
+	}
+	return rows[0].UpdatedAt, false, nil
+}
+
+// settled reports whether the local files are exactly what the last sync left.
+func settled(l *Link, local map[string]string) bool {
+	n := 0
+	for p, h := range l.Base {
+		if !Syncable(p) {
+			continue
+		}
+		if local[p] != h {
+			return false
+		}
+		n++
+	}
+	return n == len(local)
 }
 
 // unchanged reports whether the file still has the hash seen by scan, so a
@@ -378,7 +437,8 @@ func (c *Client) Sync(ctx context.Context, dir string) (res Result, err error) {
 	if s.UserID != l.UserID {
 		return res, ErrOtherAccount
 	}
-	gone, err := c.ensureProject(ctx, l)
+	before, _ := json.Marshal(l)
+	stamp, gone, err := c.ensureProject(ctx, l)
 	if err != nil {
 		return res, err
 	}
@@ -386,21 +446,37 @@ func (c *Client) Sync(ctx context.Context, dir string) (res Result, err error) {
 		res.Unlinked = true
 		return res, Unlink(dir)
 	}
-	// Keep the progress made so far, even if a later file fails.
+	local, skip, err := scan(dir)
+	if err != nil {
+		return res, err
+	}
+	for p := range skip {
+		res.Skipped = append(res.Skipped, p)
+	}
+	// Nothing changed on either side: done, without touching the disk.
+	if stamp != "" && stamp == l.RemoteAt && l.SyncedAt > 0 && settled(l, local) {
+		return res, nil
+	}
+	// Keep the progress made so far, even if a later file fails. The link
+	// is only rewritten when it changed.
 	defer func() {
-		if err == nil {
+		// Our own pushes bump updated_at: the next sync confirms the new stamp.
+		if err == nil && len(res.Pushed) == 0 && len(res.Conflicts) == 0 && settled(l, local) {
+			l.RemoteAt = stamp
+		} else {
+			l.RemoteAt = ""
+		}
+		if after, _ := json.Marshal(l); err == nil && (l.SyncedAt == 0 || string(after) != string(before)) {
 			l.SyncedAt = time.Now().UnixMilli()
 		}
-		if werr := writeLink(dir, l); err == nil {
-			err = werr
+		if after, _ := json.Marshal(l); string(after) != string(before) {
+			if werr := writeLink(dir, l); err == nil {
+				err = werr
+			}
 		}
 	}()
 
 	remote, err := c.manifest(ctx, l.ProjectID)
-	if err != nil {
-		return res, err
-	}
-	local, skip, err := scan(dir)
 	if err != nil {
 		return res, err
 	}
@@ -414,15 +490,14 @@ func (c *Client) Sync(ctx context.Context, dir string) (res Result, err error) {
 	for p := range l.Base {
 		paths[p] = Syncable(p)
 	}
-	stamp := time.Now().Format("20060102-150405")
+	when := time.Now().Format("20060102-150405")
 
 	for p, ok := range paths {
 		if !ok {
 			continue
 		}
 		if skip[p] {
-			res.Skipped = append(res.Skipped, p)
-			continue
+			continue // already in res.Skipped; must not look deleted
 		}
 		file := filepath.Join(dir, filepath.FromSlash(p))
 		here, base := local[p], l.Base[p]
@@ -457,7 +532,7 @@ func (c *Client) Sync(ctx context.Context, dir string) (res Result, err error) {
 				if err != nil {
 					return res, err
 				}
-				aside := filepath.Join(dir, metaDir, "conflicts", stamp, filepath.FromSlash(p))
+				aside := filepath.Join(dir, metaDir, "conflicts", when, filepath.FromSlash(p))
 				if err := os.MkdirAll(filepath.Dir(aside), 0o755); err != nil {
 					return res, err
 				}

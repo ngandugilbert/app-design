@@ -4,8 +4,9 @@ import { Device, guessDevice, isDevice, isPhone, Size } from '../engine/device'
 import { buildDoc, collectSigs, describeKey, DS } from '../engine/doc'
 import { applyStyle, StyleChoice, withDevice } from '../ui/styles'
 import * as History from './history'
+import { formatPick, pickSkills } from './skillRouter'
 import { render as renderShot, renderAt, snapshot } from './snapshot'
-import { AgentStatus, Attachment, ChatItem, CloudStatus, Comment, IssueRef, PermOption, Queued, savePref, store, uid, unsent, UpdateStatus } from './store'
+import { AgentStatus, Attachment, ChatItem, CloudStatus, Comment, IssueRef, PermOption, Queued, savePref, setStatus, store, uid, unsent, UpdateStatus } from './store'
 
 const S = () => store.get()
 
@@ -367,7 +368,7 @@ export async function openProject(dir?: string, opts: OpenOptions = {}) {
     render(false)
     refreshSkills()
     // Pull anything newer from the account now that the project is on screen.
-    Go.CloudStatus(info.dir).then((st) => store.set((s) => ({ cloud: { ...s.cloud, [info.dir]: st as CloudStatus } })))
+    Go.CloudStatus(info.dir).then((st) => setStatus(st as CloudStatus))
     Go.SyncNow()
     const text = opts.firstPrompt?.trim()
     if (text) {
@@ -545,6 +546,7 @@ export function disconnectAgent() {
 
 export async function newChat() {
   await Go.NewChat()
+  skillsSent = new Set()
   setChat(() => [])
   store.set({ queue: [] })
 }
@@ -554,10 +556,16 @@ interface Turn {
   commentIds: string[]
   baseline: Set<string> // issue keys present before the agent started working
   fixRound: number
+  auto: boolean
+  before: Record<string, string> // design files as they were when the turn began
+  reviewOf?: string[]
+  pendingReview?: string[]
 }
 let turn: Turn | null = null
 /** Platform the agent was last told about (its instructions are written for it at connect time). */
 let platformNoted: Device | null = null
+/** Skills whose full text the agent's current session has already received. */
+let skillsSent = new Set<string>()
 
 // ---------- design issues ----------
 
@@ -602,6 +610,35 @@ export function fixAllIssues() {
 export function setAutoFix(v: boolean) {
   store.set({ autoFix: v })
   savePref('autofix', v)
+}
+
+export function setDesignReview(v: boolean) {
+  store.set({ designReview: v })
+  savePref('review', v)
+}
+
+/** Screens defined in files that differ from `before`. */
+function changedScreens(before: Record<string, string>): string[] {
+  const files = new Set([...Object.keys(before), ...Object.keys(disk)].filter((f) => before[f] !== disk[f]))
+  return [...new Set(S().doc.screens.filter((sc) => files.has(sc.file)).map((sc) => sc.name))]
+}
+
+const MAX_REVIEWED = 6
+
+function reviewPrompt(screens: string[]): string {
+  const d = S().doc.device
+  const wide = !isPhone(d)
+  return [
+    `Design review. Act as a demanding design director and judge the screens you just made or changed: ${screens.join(', ')}.`,
+    'Use the quality bar and scoring table from the design-quality skill.',
+    '',
+    `1. view_screen each one${wide ? ' (also at width=390 to check the small layout)' : ''}. Judge the render, not the source.`,
+    '2. Score each 1-5 on hierarchy, rhythm, typography, color, character and platform fit. Be honest: generic, template-looking work is a 2 on character.',
+    '3. Fix everything below 4 with targeted edits. Keep the content, the flow and the theme the user picked; improve how it is composed, set and colored.',
+    '4. View the fixed screens again.',
+    '',
+    'End your reply with one line per screen: `Score Home 4.5 (hierarchy 5, rhythm 4, type 5, color 4, character 5, platform 4)`. If every screen already scores 4 or more everywhere, change nothing and just report the scores.',
+  ].join('\n')
 }
 
 // Keep .appdesign/issues.txt current so the agent can check its own work mid-turn.
@@ -659,6 +696,13 @@ function buildPromptText(q: Queued): string {
   for (const sk of q.skills ?? []) parts.push(`[skill: ${sk.name}: the user attached this guide; follow it for this request]
 ${sk.body.trim()}
 [/skill]`)
+  if (!q.auto || q.reviewOf) {
+    const pick = q.reviewOf
+      ? pickSkills('review', s.skills.filter((x) => x.name === 'design-quality'), s.doc.device, s.doc.screens.length, skillsSent)
+      : pickSkills(q.text, s.skills, s.doc.device, s.doc.screens.length, skillsSent, q.skills?.map((x) => x.name))
+    const t = formatPick(pick)
+    if (t) parts.push(t)
+  }
   if (q.ref) parts.push(q.ref)
   if (platformNoted !== null && platformNoted !== s.doc.device) {
     const d = s.doc.device
@@ -717,6 +761,10 @@ async function startTurn(q: Queued) {
     commentIds,
     baseline: new Set(q.baseline ?? currentIssues().map(issueKey)),
     fixRound: q.fixRound ?? 0,
+    auto: !!q.auto,
+    before: { ...disk },
+    reviewOf: q.reviewOf,
+    pendingReview: q.pendingReview,
   }
   commentIds.forEach((id) => setCommentStatus(id, 'working'))
   const said = (q.display ?? q.text).replace(/\s+/g, ' ').trim()
@@ -795,6 +843,9 @@ function endTurn(stopReason?: string, error?: string) {
   // before anything else in the queue.
   if (t && !error && stopReason === 'end_turn') {
     const introduced = currentIssues().filter((e) => !t.baseline.has(issueKey(e)))
+    // A user's turn that changed screens earns a design review; a fix turn
+    // carries the review it is owed; a review never triggers another.
+    const review = t.reviewOf ? [] : t.auto ? (t.pendingReview ?? []) : changedScreens(t.before)
     if (introduced.length && S().autoFix) {
       if (t.fixRound < MAX_FIX_ROUNDS) {
         store.set((s) => ({
@@ -806,6 +857,7 @@ function endTurn(stopReason?: string, error?: string) {
               issues: introduced,
               baseline: [...t.baseline],
               fixRound: t.fixRound + 1,
+              pendingReview: review,
             },
             ...s.queue,
           ],
@@ -813,8 +865,21 @@ function endTurn(stopReason?: string, error?: string) {
       } else {
         sys(`${introduced.length} issue${introduced.length === 1 ? '' : 's'} still remain after ${MAX_FIX_ROUNDS} automatic fix attempts. Review them in Issues (left sidebar).`, 'error')
       }
-    } else if (t.fixRound > 0 && !introduced.length) {
-      sys('All issues fixed.')
+    } else {
+      if (t.fixRound > 0) sys('All issues fixed.')
+      const screens = review.filter((n) => S().doc.screens.some((sc) => sc.name === n)).slice(0, MAX_REVIEWED)
+      if (screens.length && S().designReview && S().agent.state === 'connected')
+        store.set((s) => ({
+          queue: [
+            {
+              text: reviewPrompt(screens),
+              display: `Reviewing ${screens.join(', ')} against the design quality bar`,
+              auto: true,
+              reviewOf: screens,
+            },
+            ...s.queue,
+          ],
+        }))
     }
   }
   const [next, ...rest] = S().queue
@@ -1187,6 +1252,7 @@ export async function boot() {
     }
     if (st.state === 'connected' && prev.state !== 'connected') {
       platformNoted = S().doc.device
+      skillsSent = new Set()
       sys(`Connected to ${st.name}.`)
       flushFirstPrompt()
     }

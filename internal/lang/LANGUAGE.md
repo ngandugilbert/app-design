@@ -49,8 +49,10 @@ One element per line, children indented 2 spaces under their parent. `//` starts
 The canvas shows a "Design system" board built from `theme` (colors, type scale, corners,
 components). If the user's request implies a brand or mood and the theme is still the
 default, choose a fitting palette + font pairing first and write `theme` before screens.
-Good pairings: Inter; Poppins; DM Sans; Manrope; Plus Jakarta Sans; Nunito; Outfit;
-Space Grotesk + Inter; Sora + Inter; Playfair Display + Inter; Fraunces + DM Sans.
+Pick fonts for the product's personality; plain Inter everywhere is the generic default.
+Pairings with character: Fraunces + DM Sans; Sora + Inter; Space Grotesk + Inter;
+Instrument Serif + Inter; Bricolage Grotesque + DM Sans; Playfair Display + Manrope;
+or one strong family: Plus Jakarta Sans; Outfit; Manrope. See the design-quality skill.
 Unless asked, never change a theme the user picked.
     def Name p1 p2              // reusable component; use $p1 inside; `slot` = caller's children
     screen Name ["Title"] [bg=…] [device=…]   // device= only for a screen of another platform

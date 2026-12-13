@@ -179,6 +179,10 @@ export interface Queued {
   /** Issue keys that existed before the agent's work began (so only new ones count as introduced). */
   baseline?: string[]
   fixRound?: number
+  /** This turn is a design review of these screens. */
+  reviewOf?: string[]
+  /** Screens to review once this (fix) turn ends cleanly. */
+  pendingReview?: string[]
 }
 
 export type Tool = 'select' | 'comment' | 'play'
@@ -224,6 +228,8 @@ export interface State {
   rightOpen: boolean
   /** Automatically ask the agent to fix issues its turn introduced. */
   autoFix: boolean
+  /** After a turn changes screens, have the agent judge them against the quality bar and fix weak spots. */
+  designReview: boolean
   /** Frame the agent just looked at via the view tools (for a canvas indicator). */
   peek: { target: string; v: number } | null
   skills: SkillInfo[]
@@ -323,6 +329,7 @@ export const store = createStore<State>({
   leftOpen: pref('left', true),
   rightOpen: pref('right', true),
   autoFix: pref('autofix', true),
+  designReview: pref('review', true),
   peek: null,
   skills: [],
   skillAttach: [],
@@ -334,6 +341,15 @@ export const store = createStore<State>({
   history: { undo: null, redo: null },
   toast: null,
 })
+
+const sameList = (a?: string[] | null, b?: string[] | null) => (a ?? []).join('\n') === (b ?? []).join('\n')
+
+/** Records a project's sync status, leaving the store alone if nothing changed. */
+export function setStatus(st: CloudStatus) {
+  const prev = store.get().cloud[st.dir]
+  if (prev && prev.state === st.state && prev.message === st.message && prev.syncedAt === st.syncedAt && sameList(prev.skipped, st.skipped) && sameList(prev.conflicts, st.conflicts)) return
+  store.set((s) => ({ cloud: { ...s.cloud, [st.dir]: st } }))
+}
 
 export function useStore<U>(sel: (s: State) => U): U {
   return useSyncExternalStore(store.sub, () => sel(store.get()))
