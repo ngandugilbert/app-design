@@ -34,13 +34,13 @@ jobs:
       run:
         shell: bash
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
 
-      - uses: actions/setup-go@v5
+      - uses: actions/setup-go@v6
         with:
           go-version-file: go.mod
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v5
         with:
           node-version: 22
           cache: npm
@@ -52,7 +52,12 @@ jobs:
 
       - name: Install NSIS
         if: matrix.target == 'windows'
-        run: command -v makensis || choco install nsis -y
+        run: |
+          if ! command -v makensis >/dev/null; then
+            choco install nsis -y --no-progress
+          fi
+          # Chocolatey doesn't put NSIS on the PATH; Wails needs makensis there.
+          echo "C:\Program Files (x86)\NSIS" >> "$GITHUB_PATH"
 
       - name: Install Wails
         run: go install github.com/wailsapp/wails/v2/cmd/wails@${WAILS_VERSION}
@@ -85,7 +90,7 @@ jobs:
           esac
           ls -la dist
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v5
         with:
           name: app-design-${{ matrix.target }}
           path: dist/*
@@ -95,7 +100,7 @@ jobs:
     needs: build
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v5
         with:
           path: dist
           merge-multiple: true
